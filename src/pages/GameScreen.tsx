@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Camera,
   Coffee,
+  Crown,
   Hand,
   Loader2,
   MousePointer2,
@@ -15,6 +16,7 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
+  X,
   Zap,
 } from 'lucide-react';
 import { GameEngine } from '../engine/GameEngine';
@@ -66,6 +68,7 @@ export function GameScreen() {
   const soundRef = useRef<SoundManager | null>(null);
 
   const localHighScore = useGameStore((s) => s.highScore);
+  const localHighScores = useGameStore((s) => s.highScores);
   const isMuted = useGameStore((s) => s.isMuted);
   const toggleMute = useGameStore((s) => s.toggleMute);
   const recordRound = useGameStore((s) => s.recordRound);
@@ -73,6 +76,7 @@ export function GameScreen() {
   const [hud, setHud] = useState<GameHudSnapshot>(INITIAL_HUD);
   const [isNewRecord, setIsNewRecord] = useState(false);
   const [showDebugHud, setShowDebugHud] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [debugTelemetry, setDebugTelemetry] =
     useState<DebugTelemetry>(INITIAL_DEBUG);
 
@@ -127,6 +131,7 @@ export function GameScreen() {
     inferenceTimeMsRef,
     inputMode,
     toggleInputMode,
+    retryWebcam,
     isLoading,
     isReady,
     error,
@@ -142,10 +147,14 @@ export function GameScreen() {
     engineRef.current?.applySettings(settings);
   }, [settings]);
 
-  // Global 'D' key shortcut to toggle Calibration Debug HUD
+  // Global 'D' (Debug HUD), 'L' (Leaderboard), and 'Escape' shortcuts
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
+      if (event.key === 'Escape') {
+        setShowLeaderboard(false);
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (
         target &&
@@ -158,6 +167,8 @@ export function GameScreen() {
 
       if (event.key === 'd' || event.key === 'D') {
         setShowDebugHud((prev) => !prev);
+      } else if (event.key === 'l' || event.key === 'L') {
+        setShowLeaderboard((prev) => !prev);
       }
     };
 
@@ -213,6 +224,7 @@ export function GameScreen() {
                 fromQueue: false,
               };
           setIsNewRecord(false);
+          setShowLeaderboard(false);
         } else if (snapshot.phase === 'IDLE') {
           activeRoundPlayerRef.current = null;
           setIsNewRecord(false);
@@ -222,13 +234,16 @@ export function GameScreen() {
         setHud(snapshot);
       },
       onRoundEnd: (summary) => {
-        const beatLocalHigh = recordRound(summary);
-        setIsNewRecord(beatLocalHigh && summary.score > 0);
-
         const roundPlayer = activeRoundPlayerRef.current ?? {
           nickname: 'Guest',
           fromQueue: false,
         };
+
+        const beatLocalHigh = recordRound({
+          ...summary,
+          nickname: roundPlayer.nickname,
+        });
+        setIsNewRecord(beatLocalHigh && summary.score > 0);
 
         setLastRoundPlayer({
           nickname: roundPlayer.nickname,
@@ -315,6 +330,22 @@ export function GameScreen() {
 
   const syncedBest = leaderboard[0]?.score ?? 0;
   const displayBest = Math.max(localHighScore, syncedBest);
+
+  const displayLeaderboard = isConnected
+    ? leaderboard.map((entry) => ({
+        key: entry.id,
+        nickname: entry.nickname,
+        score: entry.score,
+        bugsSliced: entry.bugsSliced,
+        tier: entry.tier,
+      }))
+    : localHighScores.map((entry) => ({
+        key: String(entry.timestamp),
+        nickname: entry.nickname || 'Guest',
+        score: entry.score,
+        bugsSliced: entry.bugsSliced,
+        tier: entry.rewardTier.label,
+      }));
 
   const displayedPlayer =
     (hud.phase === 'PLAYING' || hud.phase === 'COUNTDOWN') &&
@@ -446,17 +477,28 @@ export function GameScreen() {
         </div>
       </div>
 
-      {/* Top-right Player + High Score pills */}
-      <div className="pointer-events-none absolute top-4 right-4 z-10 flex items-center gap-2">
+      {/* Top-right Player + Clickable Leaderboard / High Score pill */}
+      <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2">
         <div className="flex items-center gap-2 rounded-full border border-cyan-400/35 bg-slate-900/85 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
           <User className="h-3.5 w-3.5 text-cyan-400" />
           <span className="font-extrabold">{displayedPlayer.nickname}</span>
         </div>
 
-        <div className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-slate-900/80 px-4 py-2 text-xs font-semibold text-amber-300 shadow-lg backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => setShowLeaderboard((prev) => !prev)}
+          className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold shadow-lg transition backdrop-blur-md ${
+            showLeaderboard
+              ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+              : 'border-amber-400/40 bg-slate-900/85 text-amber-300 hover:border-amber-400 hover:bg-amber-500/15'
+          }`}
+        >
           <Trophy className="h-4 w-4 text-amber-400" />
           <span>BEST: {displayBest}</span>
-        </div>
+          <kbd className="rounded bg-slate-800/90 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+            L
+          </kbd>
+        </button>
       </div>
 
       {/* Calibration Debug HUD (toggled with 'D' key) */}
@@ -775,6 +817,102 @@ export function GameScreen() {
         </div>
       )}
 
+      {/* Leaderboard Modal Overlay (toggle with Trophy button or 'L' key) */}
+      {showLeaderboard && (
+        <div
+          className="absolute inset-0 z-25 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm"
+          onClick={() => setShowLeaderboard(false)}
+        >
+          <div
+            className="flex max-h-[82vh] w-full max-w-lg flex-col rounded-3xl border border-amber-400/40 bg-slate-900/95 p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Trophy className="h-6 w-6 text-amber-400" />
+                <div>
+                  <h2 className="text-lg font-black text-white">
+                    Top 10 Leaderboard
+                  </h2>
+                  <p className="text-[11px] font-medium text-slate-400">
+                    {isConnected ? 'Live Booth Sync' : 'Local Standalone High Scores'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <span className="hidden items-center gap-1 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-bold text-amber-300 sm:inline-flex">
+                  <Crown className="h-3 w-3" /> Hall of Fame
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowLeaderboard(false)}
+                  aria-label="Close leaderboard"
+                  className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border border-slate-700 bg-slate-800 text-slate-300 transition hover:border-amber-400/60 hover:text-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {displayLeaderboard.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-800 py-12 text-center">
+                <Trophy className="mb-2 h-9 w-9 text-slate-700" />
+                <p className="text-sm font-semibold text-slate-400">
+                  No scores yet
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Slice the center bug to play and claim #1!
+                </p>
+              </div>
+            ) : (
+              <ol className="flex flex-col gap-2 overflow-y-auto pr-1">
+                {displayLeaderboard.map((entry, idx) => {
+                  const medal =
+                    idx === 0
+                      ? { emoji: '🥇', row: 'border-amber-400/45 bg-amber-500/10' }
+                      : idx === 1
+                        ? { emoji: '🥈', row: 'border-slate-400/35 bg-slate-400/10' }
+                        : idx === 2
+                          ? { emoji: '🥉', row: 'border-orange-400/35 bg-orange-500/10' }
+                          : null;
+
+                  return (
+                    <li
+                      key={entry.key}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 ${
+                        medal ? medal.row : 'border-slate-800 bg-slate-950/60'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-800/90 font-mono text-sm font-black text-slate-300">
+                          {medal ? medal.emoji : idx + 1}
+                        </span>
+                        <div>
+                          <p className="text-sm font-extrabold text-white">
+                            {entry.nickname}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {entry.tier}
+                            {entry.bugsSliced > 0
+                              ? ` • ${entry.bugsSliced} bugs`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="font-mono text-xl font-black text-amber-300">
+                        {entry.score}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Loading indicator for webcam + MediaPipe initialization */}
       {inputMode === 'webcam' && isLoading && !error && (
         <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm">
@@ -799,13 +937,23 @@ export function GameScreen() {
               Webcam Unavailable
             </h1>
             <p className="text-sm text-slate-300">{error}</p>
-            <button
-              type="button"
-              onClick={toggleInputMode}
-              className="cursor-pointer rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400"
-            >
-              Switch to Mouse Fallback Mode (M)
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={retryWebcam}
+                className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white transition hover:border-cyan-400/60"
+              >
+                <RotateCcw className="h-4 w-4 text-cyan-400" />
+                Retry Webcam
+              </button>
+              <button
+                type="button"
+                onClick={toggleInputMode}
+                className="cursor-pointer rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400"
+              >
+                Switch to Mouse Fallback Mode (M)
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -71,7 +71,7 @@ export function AdminPanel() {
       }))
     : localHighScores.map((entry) => ({
         key: String(entry.timestamp),
-        nickname: 'Guest',
+        nickname: entry.nickname || 'Guest',
         score: entry.score,
         bugsSliced: entry.bugsSliced,
         maxCombo: entry.maxCombo,

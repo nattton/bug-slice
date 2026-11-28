@@ -83,6 +83,7 @@ export interface FloatingText {
 }
 
 export interface RoundSummary {
+  nickname?: string;
   score: number;
   bugsSliced: number;
   maxCombo: number;

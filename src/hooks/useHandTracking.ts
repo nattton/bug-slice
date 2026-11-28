@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import { useGameStore, type InputMode } from '../store/useGameStore';
 
@@ -26,6 +26,8 @@ export interface UseHandTrackingResult {
   inputMode: InputMode;
   /** Toggle between webcam hand tracking and mouse fallback */
   toggleInputMode: () => void;
+  /** Re-attempt webcam + MediaPipe initialization */
+  retryWebcam: () => void;
   /** True while loading MediaPipe WASM/model or requesting camera */
   isLoading: boolean;
   /** True once webcam + HandLandmarker (or mouse mode) is actively tracking */
@@ -38,35 +40,106 @@ const INDEX_FINGER_TIP_LANDMARK = 8;
 const WASM_BASE_PATH = '/mediapipe/wasm';
 const MODEL_ASSET_PATH = '/mediapipe/hand_landmarker.task';
 
-async function createOfflineHandLandmarker(): Promise<HandLandmarker> {
-  const vision = await FilesetResolver.forVisionTasks(WASM_BASE_PATH);
+/**
+ * Module-level singleton promise so React 19 StrictMode double-mounts and
+ * webcam/mouse mode toggles never race or close an active WASM HandLandmarker.
+ */
+let sharedLandmarkerPromise: Promise<HandLandmarker> | null = null;
 
-  try {
-    return await HandLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: MODEL_ASSET_PATH,
-        delegate: 'GPU',
-      },
-      runningMode: 'VIDEO',
-      numHands: 2,
-      minHandDetectionConfidence: 0.5,
-      minHandPresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
-    });
-  } catch {
-    // Fallback to CPU delegate if WebGL/GPU delegate is unavailable
-    return await HandLandmarker.createFromOptions(vision, {
-      baseOptions: {
-        modelAssetPath: MODEL_ASSET_PATH,
-        delegate: 'CPU',
-      },
-      runningMode: 'VIDEO',
-      numHands: 2,
-      minHandDetectionConfidence: 0.5,
-      minHandPresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5,
+async function getOfflineHandLandmarker(): Promise<HandLandmarker> {
+  if (!sharedLandmarkerPromise) {
+    sharedLandmarkerPromise = (async () => {
+      const vision = await FilesetResolver.forVisionTasks(WASM_BASE_PATH);
+
+      try {
+        return await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: MODEL_ASSET_PATH,
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numHands: 2,
+          minHandDetectionConfidence: 0.5,
+          minHandPresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+      } catch {
+        // Fallback to CPU delegate if WebGL/GPU delegate is unavailable
+        return await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: MODEL_ASSET_PATH,
+            delegate: 'CPU',
+          },
+          runningMode: 'VIDEO',
+          numHands: 2,
+          minHandDetectionConfidence: 0.5,
+          minHandPresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+        });
+      }
+    })().catch((err) => {
+      // Allow subsequent retries if initialization failed
+      sharedLandmarkerPromise = null;
+      throw err;
     });
   }
+
+  return sharedLandmarkerPromise;
+}
+
+async function openCameraStream(): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    if (!window.isSecureContext) {
+      throw new Error(
+        `Camera access requires a secure context. Open http://localhost:${window.location.port || '5173'}/game on the host MacBook (browsers block webcams on non-HTTPS LAN IPs), or press M for Mouse Mode.`,
+      );
+    }
+    throw new Error(
+      'Webcam API (getUserMedia) is unavailable in this browser. Press M for Mouse Fallback Mode.',
+    );
+  }
+
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: 'user',
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+      },
+      audio: false,
+    });
+  } catch (err) {
+    // Retry with unconstrained default camera if preferred constraints aren't supported
+    if (
+      err instanceof DOMException &&
+      (err.name === 'OverconstrainedError' ||
+        err.name === 'ConstraintNotSatisfiedError' ||
+        err.name === 'NotReadableError')
+    ) {
+      return await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false,
+      });
+    }
+    throw err;
+  }
+}
+
+function formatWebcamError(err: unknown): string {
+  if (err instanceof DOMException) {
+    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+      return 'Camera permission was denied. Allow camera access in your browser / macOS System Settings and click Retry, or press M for Mouse Mode.';
+    }
+    if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+      return 'No webcam detected on this device. Connect a camera and click Retry, or press M for Mouse Mode.';
+    }
+    if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+      return 'Camera is currently in use by another app (e.g. Zoom/Meet/Photo Booth). Close it and click Retry, or press M for Mouse Mode.';
+    }
+  }
+  return err instanceof Error
+    ? err.message
+    : 'Unable to initialize webcam hand tracking.';
 }
 
 /**
@@ -83,7 +156,10 @@ function projectMirroredToScreen(
   const videoWidth = video.videoWidth || viewportWidth;
   const videoHeight = video.videoHeight || viewportHeight;
 
-  const scale = Math.max(viewportWidth / videoWidth, viewportHeight / videoHeight);
+  const scale = Math.max(
+    viewportWidth / videoWidth,
+    viewportHeight / videoHeight,
+  );
   const renderedWidth = videoWidth * scale;
   const renderedHeight = videoHeight * scale;
   const offsetX = (viewportWidth - renderedWidth) / 2;
@@ -105,10 +181,14 @@ export function useHandTracking(
   const [isLoading, setIsLoading] = useState(true);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   const handsRef = useRef<TrackedFinger[]>([]);
   const inferenceTimeMsRef = useRef<number>(0);
-  const landmarkerRef = useRef<HandLandmarker | null>(null);
+
+  const retryWebcam = useCallback(() => {
+    setRetryCount((c) => c + 1);
+  }, []);
 
   // Global 'M' key shortcut to toggle Dev Fallback mouse-tracking mode
   useEffect(() => {
@@ -199,32 +279,20 @@ export function useHandTracking(
       setHands([]);
 
       try {
-        if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error(
-            'Webcam API is unavailable in this browser. Press M for mouse fallback mode.',
-          );
-        }
-
-        // Load HandLandmarker lazily and reuse across mode toggles
-        if (!landmarkerRef.current) {
-          landmarkerRef.current = await createOfflineHandLandmarker();
-        }
-
-        if (isCancelled) return;
-
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: 'user',
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
+        // Request camera stream and load offline MediaPipe model in parallel
+        const [cameraStream, landmarker] = await Promise.all([
+          openCameraStream(),
+          getOfflineHandLandmarker(),
+        ]);
 
         if (isCancelled) {
-          cleanupStream();
+          for (const track of cameraStream.getTracks()) {
+            track.stop();
+          }
           return;
         }
+
+        stream = cameraStream;
 
         const video = videoRef.current;
         if (!video) {
@@ -233,7 +301,35 @@ export function useHandTracking(
         }
 
         video.srcObject = stream;
-        await video.play();
+
+        // Wait for video metadata before calling play() to avoid Safari/Chrome race errors
+        await new Promise<void>((resolve) => {
+          if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+            resolve();
+            return;
+          }
+          const onLoaded = () => {
+            video.removeEventListener('loadedmetadata', onLoaded);
+            resolve();
+          };
+          video.addEventListener('loadedmetadata', onLoaded, { once: true });
+        });
+
+        if (isCancelled) {
+          cleanupStream();
+          return;
+        }
+
+        try {
+          await video.play();
+        } catch (playErr) {
+          // Ignore AbortError caused by StrictMode remounts
+          if (isCancelled) {
+            cleanupStream();
+            return;
+          }
+          throw playErr;
+        }
 
         if (isCancelled) {
           cleanupStream();
@@ -247,48 +343,55 @@ export function useHandTracking(
           if (isCancelled) return;
 
           const currentVideo = videoRef.current;
-          const landmarker = landmarkerRef.current;
 
           if (
             currentVideo &&
-            landmarker &&
             currentVideo.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+            currentVideo.videoWidth > 0 &&
+            currentVideo.videoHeight > 0 &&
             currentVideo.currentTime !== lastVideoTime
           ) {
             lastVideoTime = currentVideo.currentTime;
-            const inferStart = performance.now();
-            const results = landmarker.detectForVideo(currentVideo, inferStart);
-            inferenceTimeMsRef.current = performance.now() - inferStart;
-
-            const nextHands: TrackedFinger[] = [];
-            const landmarksList = results.landmarks ?? [];
-
-            for (let i = 0; i < Math.min(landmarksList.length, 2); i++) {
-              const indexTip = landmarksList[i]?.[INDEX_FINGER_TIP_LANDMARK];
-              if (!indexTip) continue;
-
-              const { x, y } = projectMirroredToScreen(
-                indexTip.x,
-                indexTip.y,
+            try {
+              const inferStart = performance.now();
+              const results = landmarker.detectForVideo(
                 currentVideo,
+                inferStart,
               );
+              inferenceTimeMsRef.current = performance.now() - inferStart;
 
-              const handednessEntry = results.handednesses?.[i]?.[0];
-              const rawCategory = handednessEntry?.categoryName;
-              const label: 'Left' | 'Right' =
-                rawCategory === 'Left' ? 'Left' : 'Right';
+              const nextHands: TrackedFinger[] = [];
+              const landmarksList = results.landmarks ?? [];
 
-              nextHands.push({
-                id: i,
-                x,
-                y,
-                label,
-                score: handednessEntry?.score ?? 1,
-              });
+              for (let i = 0; i < Math.min(landmarksList.length, 2); i++) {
+                const indexTip = landmarksList[i]?.[INDEX_FINGER_TIP_LANDMARK];
+                if (!indexTip) continue;
+
+                const { x, y } = projectMirroredToScreen(
+                  indexTip.x,
+                  indexTip.y,
+                  currentVideo,
+                );
+
+                const handednessEntry = results.handednesses?.[i]?.[0];
+                const rawCategory = handednessEntry?.categoryName;
+                const label: 'Left' | 'Right' =
+                  rawCategory === 'Left' ? 'Left' : 'Right';
+
+                nextHands.push({
+                  id: i,
+                  x,
+                  y,
+                  label,
+                  score: handednessEntry?.score ?? 1,
+                });
+              }
+
+              handsRef.current = nextHands;
+              setHands(nextHands);
+            } catch {
+              // Skip transient frame errors without tearing down the loop
             }
-
-            handsRef.current = nextHands;
-            setHands(nextHands);
           }
 
           animationFrameId = window.requestAnimationFrame(detectFrame);
@@ -300,11 +403,7 @@ export function useHandTracking(
         cleanupStream();
         setIsLoading(false);
         setIsReady(false);
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Unable to initialize webcam hand tracking.';
-        setError(message);
+        setError(formatWebcamError(err));
       }
     };
 
@@ -319,17 +418,7 @@ export function useHandTracking(
       handsRef.current = [];
       setHands([]);
     };
-  }, [inputMode, videoRef]);
-
-  // Dispose HandLandmarker when the hook unmounts completely
-  useEffect(() => {
-    return () => {
-      if (landmarkerRef.current) {
-        landmarkerRef.current.close();
-        landmarkerRef.current = null;
-      }
-    };
-  }, []);
+  }, [inputMode, videoRef, retryCount]);
 
   return {
     hands,
@@ -337,6 +426,7 @@ export function useHandTracking(
     inferenceTimeMsRef,
     inputMode,
     toggleInputMode,
+    retryWebcam,
     isLoading,
     isReady,
     error,
