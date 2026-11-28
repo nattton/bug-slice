@@ -29,7 +29,7 @@ export interface UseBoothSyncResult {
   leaderboard: LeaderboardEntry[];
   settings: GameSettings;
   lanIps: string[];
-  addToQueue: (nickname: string, department: string) => boolean;
+  addToQueue: (nickname: string) => boolean;
   removeFromQueue: (id: string) => boolean;
   nextInQueue: () => boolean;
   submitScore: (payload: ScoreSubmitPayload) => boolean;
@@ -176,10 +176,10 @@ export function useBoothSync(
   }, []);
 
   const addToQueue = useCallback(
-    (nickname: string, department: string) =>
+    (nickname: string) =>
       sendMessage({
         type: 'QUEUE_ADD',
-        payload: { nickname: nickname.trim(), department: department.trim() },
+        payload: { nickname: nickname.trim() },
       }),
     [sendMessage],
   );

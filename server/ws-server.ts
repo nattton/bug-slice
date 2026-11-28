@@ -184,20 +184,15 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
 
     case 'QUEUE_ADD': {
       const nickname = msg.payload?.nickname?.trim().slice(0, 28);
-      const department =
-        msg.payload?.department?.trim().slice(0, 32) || 'General';
       if (!nickname) return;
 
       const player: QueuePlayer = {
         id: randomUUID(),
         nickname,
-        department,
         joinedAt: Date.now(),
       };
       state.queue.push(player);
-      console.log(
-        `[ws-server] QUEUE_ADD: ${player.nickname} (${player.department})`,
-      );
+      console.log(`[ws-server] QUEUE_ADD: ${player.nickname}`);
       commitAndBroadcast();
       return;
     }
@@ -228,12 +223,10 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
       if (!p || typeof p.score !== 'number') return;
 
       const nickname = p.nickname?.trim().slice(0, 28) || 'Guest';
-      const department = p.department?.trim().slice(0, 32) || 'Walk-in';
 
       const entry: LeaderboardEntry = {
         id: randomUUID(),
         nickname,
-        department,
         score: Math.max(0, Math.round(p.score)),
         bugsSliced: Math.max(0, Math.round(p.bugsSliced ?? 0)),
         maxCombo: Math.max(0, Math.round(p.maxCombo ?? 0)),
@@ -256,9 +249,7 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
         }
       }
 
-      console.log(
-        `[ws-server] SCORE_SUBMIT: ${entry.nickname} (${entry.department}) -> ${entry.score} pts`,
-      );
+      console.log(`[ws-server] SCORE_SUBMIT: ${entry.nickname} -> ${entry.score} pts`);
       commitAndBroadcast();
       return;
     }

@@ -76,6 +76,11 @@ export function GameScreen() {
   const [debugTelemetry, setDebugTelemetry] =
     useState<DebugTelemetry>(INITIAL_DEBUG);
 
+  // Local player name input for standalone or walk-in play directly on /game
+  const [localPlayerName, setLocalPlayerName] = useState('');
+  const localPlayerNameRef = useRef(localPlayerName);
+  localPlayerNameRef.current = localPlayerName;
+
   const showDebugHudRef = useRef(showDebugHud);
   showDebugHudRef.current = showDebugHud;
 
@@ -109,13 +114,11 @@ export function GameScreen() {
   const activeRoundPlayerRef = useRef<{
     id?: string;
     nickname: string;
-    department: string;
     fromQueue: boolean;
   } | null>(null);
 
   const [lastRoundPlayer, setLastRoundPlayer] = useState<{
     nickname: string;
-    department: string;
   } | null>(null);
 
   const {
@@ -198,18 +201,15 @@ export function GameScreen() {
           const queued = isConnectedRef.current
             ? currentPlayerRef.current
             : null;
+          const typedName = localPlayerNameRef.current.trim();
           activeRoundPlayerRef.current = queued
             ? {
                 id: queued.id,
                 nickname: queued.nickname,
-                department: queued.department,
                 fromQueue: true,
               }
             : {
-                nickname: 'Guest',
-                department: isConnectedRef.current
-                  ? 'Walk-in'
-                  : 'Standalone Mode',
+                nickname: typedName || 'Guest',
                 fromQueue: false,
               };
           setIsNewRecord(false);
@@ -227,20 +227,17 @@ export function GameScreen() {
 
         const roundPlayer = activeRoundPlayerRef.current ?? {
           nickname: 'Guest',
-          department: isConnectedRef.current ? 'Walk-in' : 'Standalone Mode',
           fromQueue: false,
         };
 
         setLastRoundPlayer({
           nickname: roundPlayer.nickname,
-          department: roundPlayer.department,
         });
 
         if (isConnectedRef.current) {
           submitScoreRef.current({
             playerId: roundPlayer.id,
             nickname: roundPlayer.nickname,
-            department: roundPlayer.department,
             score: summary.score,
             bugsSliced: summary.bugsSliced,
             maxCombo: summary.maxCombo,
@@ -326,11 +323,9 @@ export function GameScreen() {
       : isConnected && currentPlayer
         ? {
             nickname: currentPlayer.nickname,
-            department: currentPlayer.department,
           }
         : {
-            nickname: 'Guest',
-            department: isConnected ? 'Walk-in' : 'Standalone Mode',
+            nickname: localPlayerName.trim() || 'Guest',
           };
 
   const timeLeftSec = Math.ceil(hud.timeLeftMs / 1000);
@@ -456,8 +451,6 @@ export function GameScreen() {
         <div className="flex items-center gap-2 rounded-full border border-cyan-400/35 bg-slate-900/85 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
           <User className="h-3.5 w-3.5 text-cyan-400" />
           <span className="font-extrabold">{displayedPlayer.nickname}</span>
-          <span className="text-slate-400">•</span>
-          <span className="text-cyan-300">{displayedPlayer.department}</span>
         </div>
 
         <div className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-slate-900/80 px-4 py-2 text-xs font-semibold text-amber-300 shadow-lg backdrop-blur-md">
@@ -591,22 +584,29 @@ export function GameScreen() {
         </aside>
       )}
 
-      {/* Top-center Current Player Banner during IDLE */}
+      {/* Top-center Current Player Banner during IDLE (with inline name input when no queue player) */}
       {hud.phase === 'IDLE' && (
-        <div className="pointer-events-none absolute top-16 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 rounded-2xl border border-cyan-400/35 bg-slate-900/85 px-6 py-3 text-center shadow-2xl backdrop-blur-md">
+        <div className="pointer-events-auto absolute top-16 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-cyan-400/35 bg-slate-900/85 px-6 py-3 text-center shadow-2xl backdrop-blur-md">
           <span className="text-[10px] font-extrabold tracking-widest text-cyan-400 uppercase">
             {isConnected && currentPlayer
               ? 'Up Next at the Booth'
-              : 'Ready to Play'}
+              : 'Player Name (Optional)'}
           </span>
-          <div className="flex items-baseline gap-2.5">
+          {isConnected && currentPlayer ? (
             <span className="text-2xl font-black text-white">
               {displayedPlayer.nickname}
             </span>
-            <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-bold text-slate-300">
-              {displayedPlayer.department}
-            </span>
-          </div>
+          ) : (
+            <input
+              type="text"
+              maxLength={28}
+              autoComplete="off"
+              value={localPlayerName}
+              onChange={(e) => setLocalPlayerName(e.target.value)}
+              placeholder="Enter name (Guest)"
+              className="w-56 select-text rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-1.5 text-center text-sm font-bold text-white placeholder-slate-500 outline-none transition focus:border-cyan-400"
+            />
+          )}
         </div>
       )}
 
@@ -704,9 +704,7 @@ export function GameScreen() {
 
             <div>
               <p className="text-xs font-bold tracking-widest text-cyan-300 uppercase">
-                {lastRoundPlayer
-                  ? `${lastRoundPlayer.nickname} • ${lastRoundPlayer.department}`
-                  : "Time's Up!"}
+                {lastRoundPlayer ? lastRoundPlayer.nickname : "Time's Up!"}
               </p>
               <p className="mt-1 font-mono text-6xl font-black text-white">
                 {hud.score}

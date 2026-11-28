@@ -1,14 +1,12 @@
 export interface QueuePlayer {
   id: string;
   nickname: string;
-  department: string;
   joinedAt: number;
 }
 
 export interface LeaderboardEntry {
   id: string;
   nickname: string;
-  department: string;
   score: number;
   bugsSliced: number;
   maxCombo: number;
@@ -42,7 +40,6 @@ export interface BoothState {
 export interface ScoreSubmitPayload {
   playerId?: string;
   nickname: string;
-  department: string;
   score: number;
   bugsSliced: number;
   maxCombo: number;
@@ -51,7 +48,7 @@ export interface ScoreSubmitPayload {
 }
 
 export type ClientToServerMessage =
-  | { type: 'QUEUE_ADD'; payload: { nickname: string; department: string } }
+  | { type: 'QUEUE_ADD'; payload: { nickname: string } }
   | { type: 'QUEUE_REMOVE'; payload: { id: string } }
   | { type: 'QUEUE_NEXT' }
   | { type: 'SCORE_SUBMIT'; payload: ScoreSubmitPayload }

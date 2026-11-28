@@ -63,7 +63,6 @@ export function AdminPanel() {
     ? leaderboard.map((entry) => ({
         key: entry.id,
         nickname: entry.nickname,
-        department: entry.department,
         score: entry.score,
         bugsSliced: entry.bugsSliced,
         maxCombo: entry.maxCombo,
@@ -73,7 +72,6 @@ export function AdminPanel() {
     : localHighScores.map((entry) => ({
         key: String(entry.timestamp),
         nickname: 'Guest',
-        department: 'Standalone',
         score: entry.score,
         bugsSliced: entry.bugsSliced,
         maxCombo: entry.maxCombo,
@@ -85,7 +83,6 @@ export function AdminPanel() {
     const headers = [
       'Rank',
       'Nickname',
-      'Department',
       'Score',
       'Bugs Sliced',
       'Max Combo',
@@ -95,7 +92,6 @@ export function AdminPanel() {
     const rows = activeEntries.map((entry, idx) => [
       idx + 1,
       entry.nickname,
-      entry.department,
       entry.score,
       entry.bugsSliced,
       entry.maxCombo,
@@ -390,9 +386,6 @@ export function AdminPanel() {
                               </span>
                             )}
                           </p>
-                          <p className="text-xs text-slate-400">
-                            {player.department}
-                          </p>
                         </div>
                       </div>
 
@@ -497,9 +490,6 @@ export function AdminPanel() {
                           <td className="py-2.5 pr-3">
                             <p className="font-bold text-white">
                               {entry.nickname}
-                            </p>
-                            <p className="text-xs text-slate-400">
-                              {entry.department}
                             </p>
                           </td>
                           <td className="py-2.5 pr-3 font-mono text-base font-black text-cyan-300">

@@ -14,17 +14,6 @@ import {
 } from 'lucide-react';
 import { useBoothSync } from '../hooks/useBoothSync';
 
-const QUICK_DEPARTMENTS = [
-  'Engineering',
-  'Product',
-  'Design',
-  'QA',
-  'Data / AI',
-  'Marketing',
-  'Operations',
-  'Guest',
-];
-
 const MEDAL_STYLES: Record<
   number,
   { badge: string; row: string; emoji: string }
@@ -59,7 +48,6 @@ export function TabletBooth() {
   } = useBoothSync();
 
   const [nickname, setNickname] = useState('');
-  const [department, setDepartment] = useState('Engineering');
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -72,10 +60,9 @@ export function TabletBooth() {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     const trimmedName = nickname.trim();
-    const trimmedDept = department.trim() || 'General';
     if (!trimmedName) return;
 
-    const sent = addToQueue(trimmedName, trimmedDept);
+    const sent = addToQueue(trimmedName);
     if (sent) {
       setNickname('');
       showToast(`${trimmedName} joined the queue!`);
@@ -191,48 +178,19 @@ export function TabletBooth() {
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder="e.g. Alex, NinjaDev..."
-                    className="min-h-14 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 text-lg font-semibold text-white placeholder-slate-500 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/25"
+                    className="min-h-14 w-full select-text rounded-2xl border border-slate-700 bg-slate-950 px-4 text-lg font-semibold text-white placeholder-slate-500 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/25"
                   />
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="player-department"
-                    className="mb-1.5 block text-xs font-bold tracking-wider text-slate-400 uppercase"
-                  >
-                    Department / Team
-                  </label>
-                  <input
-                    id="player-department"
-                    type="text"
-                    required
-                    maxLength={32}
-                    autoComplete="off"
-                    value={department}
-                    onChange={(e) => setDepartment(e.target.value)}
-                    placeholder="e.g. Engineering"
-                    className="min-h-14 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 text-base font-semibold text-white placeholder-slate-500 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/25"
-                  />
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    {QUICK_DEPARTMENTS.map((dept) => {
-                      const active = department === dept;
-                      return (
-                        <button
-                          key={dept}
-                          type="button"
-                          onClick={() => setDepartment(dept)}
-                          className={`min-h-10 cursor-pointer rounded-xl border px-3.5 py-1.5 text-xs font-bold transition active:scale-95 ${
-                            active
-                              ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
-                              : 'border-slate-700/80 bg-slate-950/70 text-slate-300 hover:border-slate-500'
-                          }`}
-                        >
-                          {dept}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                {!isConnected && (
+                  <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300">
+                    WebSocket server is offline. Run{' '}
+                    <code className="font-mono text-amber-200">
+                      npm run dev:all
+                    </code>{' '}
+                    to enable queue submission.
+                  </p>
+                )}
 
                 <button
                   type="submit"
@@ -312,9 +270,6 @@ export function TabletBooth() {
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs font-medium text-slate-400">
-                              {player.department}
-                            </p>
                           </div>
                         </div>
 
@@ -388,12 +343,11 @@ export function TabletBooth() {
                           <p className="text-base font-extrabold text-white">
                             {entry.nickname}
                           </p>
-                          <p className="text-xs font-medium text-slate-400">
-                            {entry.department}
-                            {entry.bugsSliced > 0
-                              ? ` • ${entry.bugsSliced} bugs`
-                              : ''}
-                          </p>
+                          {entry.bugsSliced > 0 && (
+                            <p className="text-xs font-medium text-slate-400">
+                              {entry.bugsSliced} bugs sliced
+                            </p>
+                          )}
                         </div>
                       </div>
 
