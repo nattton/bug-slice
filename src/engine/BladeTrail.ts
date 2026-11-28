@@ -1,5 +1,5 @@
-import type { TrackedFinger } from '../hooks/useHandTracking';
-import type { BladeSegment, TrailPoint } from './types';
+import type { TrackedFinger } from "../hooks/useHandTracking";
+import type { BladeSegment, TrailPoint } from "./types";
 
 export interface BladeTrailOptions {
   /** Number of fingertip positions kept per hand (8–10) */
@@ -14,14 +14,14 @@ export interface BladeTrailOptions {
 
 const HAND_PALETTES = [
   {
-    core: '#ecfeff',
-    glow: '#22d3ee',
-    outer: 'rgba(34, 211, 238, 0.35)',
+    core: "#ecfeff",
+    glow: "#22d3ee",
+    outer: "rgba(34, 211, 238, 0.35)",
   },
   {
-    core: '#fdf2f8',
-    glow: '#f472b6',
-    outer: 'rgba(244, 114, 182, 0.35)',
+    core: "#fdf2f8",
+    glow: "#f472b6",
+    outer: "rgba(244, 114, 182, 0.35)",
   },
 ];
 
@@ -204,8 +204,8 @@ export class BladeTrail {
       // Render tapered blade trail segments
       if (points.length >= 2) {
         ctx.save();
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
 
         for (let i = 1; i < points.length; i++) {
           const p0 = points[i - 1];
@@ -218,15 +218,24 @@ export class BladeTrail {
           const speedBoost =
             p1.velocity >= this.sliceVelocityThreshold ? 1.35 : 0.65;
 
-          const outerWidth = Math.max(1.5, progress * 16 * speedBoost * ageFactor);
-          const coreWidth = Math.max(0.8, progress * 6 * speedBoost * ageFactor);
+          const outerWidth = Math.max(
+            1.5,
+            progress * 16 * speedBoost * ageFactor,
+          );
+          const coreWidth = Math.max(
+            0.8,
+            progress * 6 * speedBoost * ageFactor,
+          );
 
           // Outer glow stroke
           ctx.beginPath();
           ctx.moveTo(p0.x, p0.y);
           ctx.lineTo(p1.x, p1.y);
           ctx.strokeStyle = palette.glow;
-          ctx.globalAlpha = Math.min(0.9, progress * ageFactor * (isSlicing ? 0.95 : 0.45));
+          ctx.globalAlpha = Math.min(
+            0.9,
+            progress * ageFactor * (isSlicing ? 0.95 : 0.45),
+          );
           ctx.lineWidth = outerWidth;
           ctx.shadowColor = palette.glow;
           ctx.shadowBlur = isSlicing ? 22 : 10;
@@ -237,7 +246,10 @@ export class BladeTrail {
           ctx.moveTo(p0.x, p0.y);
           ctx.lineTo(p1.x, p1.y);
           ctx.strokeStyle = palette.core;
-          ctx.globalAlpha = Math.min(1, progress * ageFactor * (isSlicing ? 1 : 0.5));
+          ctx.globalAlpha = Math.min(
+            1,
+            progress * ageFactor * (isSlicing ? 1 : 0.5),
+          );
           ctx.lineWidth = coreWidth;
           ctx.shadowBlur = 6;
           ctx.stroke();
@@ -259,7 +271,7 @@ export class BladeTrail {
       );
       gradient.addColorStop(0, palette.glow);
       gradient.addColorStop(0.5, palette.outer);
-      gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
 
       ctx.beginPath();
       ctx.arc(latest.x, latest.y, outerRadius, 0, Math.PI * 2);
@@ -268,7 +280,7 @@ export class BladeTrail {
 
       ctx.beginPath();
       ctx.arc(latest.x, latest.y, isSlicing ? 8 : 6, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = "#ffffff";
       ctx.shadowColor = palette.glow;
       ctx.shadowBlur = isSlicing ? 24 : 14;
       ctx.fill();

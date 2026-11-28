@@ -1,13 +1,10 @@
-export type GameState = 'IDLE' | 'COUNTDOWN' | 'PLAYING' | 'RESULT';
+export type GameState = "IDLE" | "COUNTDOWN" | "PLAYING" | "RESULT";
 
 export type ItemType =
-  | 'NORMAL_BUG'
-  | 'URGENT_BUG'
-  | 'COFFEE_BOOST'
-  | 'ANNUAL_LEAVE';
+  "NORMAL_BUG" | "URGENT_BUG" | "COFFEE_BOOST" | "ANNUAL_LEAVE";
 
 export interface RewardTier {
-  id: 'grand' | 'snack' | 'participant';
+  id: "grand" | "snack" | "participant";
   label: string;
   emoji: string;
   minScore: number;
@@ -107,25 +104,25 @@ export interface GameHudSnapshot {
 
 export const REWARD_TIERS: readonly RewardTier[] = [
   {
-    id: 'grand',
-    label: 'Grand Prize',
-    emoji: '🏆',
+    id: "grand",
+    label: "Grand Prize",
+    emoji: "🏆",
     minScore: 300,
-    accentClass: 'text-amber-300 border-amber-400/60 bg-amber-500/15',
+    accentClass: "text-amber-300 border-amber-400/60 bg-amber-500/15",
   },
   {
-    id: 'snack',
-    label: 'Snack Reward',
-    emoji: '🍪',
+    id: "snack",
+    label: "Snack Reward",
+    emoji: "🍪",
     minScore: 150,
-    accentClass: 'text-cyan-300 border-cyan-400/60 bg-cyan-500/15',
+    accentClass: "text-cyan-300 border-cyan-400/60 bg-cyan-500/15",
   },
   {
-    id: 'participant',
-    label: 'Nice Try!',
-    emoji: '🎟️',
+    id: "participant",
+    label: "Nice Try!",
+    emoji: "🎟️",
     minScore: 0,
-    accentClass: 'text-slate-200 border-slate-500/60 bg-slate-700/30',
+    accentClass: "text-slate-200 border-slate-500/60 bg-slate-700/30",
   },
 ] as const;
 

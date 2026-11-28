@@ -48,19 +48,19 @@ export interface ScoreSubmitPayload {
 }
 
 export type ClientToServerMessage =
-  | { type: 'QUEUE_ADD'; payload: { nickname: string } }
-  | { type: 'QUEUE_REMOVE'; payload: { id: string } }
-  | { type: 'QUEUE_NEXT' }
-  | { type: 'SCORE_SUBMIT'; payload: ScoreSubmitPayload }
-  | { type: 'LEADERBOARD_DELETE'; payload: { id: string } }
-  | { type: 'LEADERBOARD_CLEAR' }
-  | { type: 'SETTINGS_UPDATE'; payload: Partial<GameSettings> }
-  | { type: 'STATE_SYNC' }
+  | { type: "QUEUE_ADD"; payload: { nickname: string } }
+  | { type: "QUEUE_REMOVE"; payload: { id: string } }
+  | { type: "QUEUE_NEXT" }
+  | { type: "SCORE_SUBMIT"; payload: ScoreSubmitPayload }
+  | { type: "LEADERBOARD_DELETE"; payload: { id: string } }
+  | { type: "LEADERBOARD_CLEAR" }
+  | { type: "SETTINGS_UPDATE"; payload: Partial<GameSettings> }
+  | { type: "STATE_SYNC" }
   | {
-      type: 'FORCE_RESET';
+      type: "FORCE_RESET";
       payload?: { clearQueue?: boolean; clearLeaderboard?: boolean };
     };
 
 export type ServerToClientMessage =
-  | { type: 'STATE_SYNC'; payload: BoothState }
-  | { type: 'FORCE_RESET'; payload: { timestamp: number } };
+  | { type: "STATE_SYNC"; payload: BoothState }
+  | { type: "FORCE_RESET"; payload: { timestamp: number } };

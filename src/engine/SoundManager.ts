@@ -21,7 +21,7 @@ export class SoundManager {
    */
   public unlock(): void {
     const ctx = this.ensureContext();
-    if (ctx && ctx.state === 'suspended') {
+    if (ctx && ctx.state === "suspended") {
       void ctx.resume().catch(() => {
         // Autoplay policy may still block until a trusted gesture
       });
@@ -29,7 +29,7 @@ export class SoundManager {
   }
 
   private ensureContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
+    if (typeof window === "undefined") return null;
 
     if (!this.ctx) {
       const AudioCtx =
@@ -40,7 +40,7 @@ export class SoundManager {
       this.ctx = new AudioCtx();
     }
 
-    if (this.ctx.state === 'suspended') {
+    if (this.ctx.state === "suspended") {
       void this.ctx.resume().catch(() => {
         // Ignore until unlocked
       });
@@ -73,14 +73,14 @@ export class SoundManager {
     this.lastWhooshTime = nowMs;
 
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== "running") return;
 
     const now = ctx.currentTime;
     const source = ctx.createBufferSource();
     source.buffer = this.getNoiseBuffer(ctx);
 
     const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
+    filter.type = "bandpass";
     filter.Q.setValueAtTime(2.2, now);
     filter.frequency.setValueAtTime(500, now);
     filter.frequency.exponentialRampToValueAtTime(
@@ -107,13 +107,13 @@ export class SoundManager {
   public playBugPop(urgent = false): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== "running") return;
 
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
-    osc.type = urgent ? 'triangle' : 'sine';
+    osc.type = urgent ? "triangle" : "sine";
     const startFreq = urgent ? 760 : 480;
     const endFreq = urgent ? 1320 : 880;
     osc.frequency.setValueAtTime(startFreq, now);
@@ -134,7 +134,7 @@ export class SoundManager {
   public playComboChime(comboCount: number): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== "running") return;
 
     const now = ctx.currentTime;
     const baseFreq = 523.25 * Math.pow(1.06, Math.min(comboCount - 3, 6)); // C5+
@@ -145,7 +145,7 @@ export class SoundManager {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
-      osc.type = 'triangle';
+      osc.type = "triangle";
       osc.frequency.setValueAtTime(freq, t);
 
       gain.gain.setValueAtTime(0.001, t);
@@ -163,7 +163,7 @@ export class SoundManager {
   public playCoffeePowerUp(): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== "running") return;
 
     const now = ctx.currentTime;
     const freqs = [440, 554.37, 659.25, 880, 1108.73];
@@ -172,7 +172,7 @@ export class SoundManager {
       const t = now + i * 0.04;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
+      osc.type = "sine";
       osc.frequency.setValueAtTime(freq, t);
 
       gain.gain.setValueAtTime(0.001, t);
@@ -190,7 +190,7 @@ export class SoundManager {
   public playPenaltyBuzz(): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== "running") return;
 
     const now = ctx.currentTime;
     const freqs = [155, 146];
@@ -199,7 +199,7 @@ export class SoundManager {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
 
-      osc.type = 'sawtooth';
+      osc.type = "sawtooth";
       osc.frequency.setValueAtTime(freq, now);
       osc.frequency.linearRampToValueAtTime(freq * 0.72, now + 0.32);
 
@@ -218,13 +218,13 @@ export class SoundManager {
   public playCountdownBeep(isGo = false): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== "running") return;
 
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
 
-    osc.type = isGo ? 'triangle' : 'sine';
+    osc.type = isGo ? "triangle" : "sine";
     osc.frequency.setValueAtTime(isGo ? 880 : 520, now);
     if (isGo) {
       osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.18);
@@ -245,7 +245,7 @@ export class SoundManager {
   public playRoundEnd(): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== "running") return;
 
     const now = ctx.currentTime;
     const notes = [523.25, 659.25, 783.99, 1046.5];
@@ -254,7 +254,7 @@ export class SoundManager {
       const t = now + i * 0.09;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = "triangle";
       osc.frequency.setValueAtTime(freq, t);
 
       gain.gain.setValueAtTime(0.001, t);

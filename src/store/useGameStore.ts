@@ -1,9 +1,9 @@
-import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
-import type { RoundSummary } from '../engine/types';
-import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../types/booth';
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { RoundSummary } from "../engine/types";
+import { DEFAULT_GAME_SETTINGS, type GameSettings } from "../types/booth";
 
-export type InputMode = 'webcam' | 'mouse';
+export type InputMode = "webcam" | "mouse";
 
 interface GameStoreState {
   inputMode: InputMode;
@@ -26,7 +26,7 @@ const MAX_LEADERBOARD_ENTRIES = 10;
 export const useGameStore = create<GameStoreState>()(
   persist(
     (set, get) => ({
-      inputMode: 'webcam',
+      inputMode: "webcam",
       isMuted: false,
       highScore: 0,
       highScores: [],
@@ -34,7 +34,7 @@ export const useGameStore = create<GameStoreState>()(
       setInputMode: (mode) => set({ inputMode: mode }),
       toggleInputMode: () =>
         set((state) => ({
-          inputMode: state.inputMode === 'webcam' ? 'mouse' : 'webcam',
+          inputMode: state.inputMode === "webcam" ? "mouse" : "webcam",
         })),
       toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
       updateSettings: (partial) =>
@@ -73,7 +73,7 @@ export const useGameStore = create<GameStoreState>()(
       clearHighScores: () => set({ highScore: 0, highScores: [] }),
     }),
     {
-      name: 'bug-slicer-booth-v1',
+      name: "bug-slicer-booth-v1",
       partialize: (state) => ({
         isMuted: state.isMuted,
         highScore: state.highScore,

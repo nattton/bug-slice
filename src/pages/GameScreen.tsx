@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -18,17 +17,20 @@ import {
   WifiOff,
   X,
   Zap,
-} from 'lucide-react';
-import { GameEngine } from '../engine/GameEngine';
-import { SoundManager } from '../engine/SoundManager';
-import type { GameHudSnapshot } from '../engine/types';
-import { useBoothSync } from '../hooks/useBoothSync';
-import { useHandTracking } from '../hooks/useHandTracking';
-import { useGameStore } from '../store/useGameStore';
-import type { QueuePlayer } from '../types/booth';
+} from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { ItemIcon } from "../components/ItemIcon";
+import { ITEM_CONFIG, ITEM_ORDER } from "../config/items";
+import { GameEngine } from "../engine/GameEngine";
+import { SoundManager } from "../engine/SoundManager";
+import type { GameHudSnapshot } from "../engine/types";
+import { useBoothSync } from "../hooks/useBoothSync";
+import { useHandTracking } from "../hooks/useHandTracking";
+import { useGameStore } from "../store/useGameStore";
+import type { QueuePlayer } from "../types/booth";
 
 const INITIAL_HUD: GameHudSnapshot = {
-  phase: 'IDLE',
+  phase: "IDLE",
   score: 0,
   timeLeftMs: 35_000,
   countdownValue: 0,
@@ -81,7 +83,7 @@ export function GameScreen() {
     useState<DebugTelemetry>(INITIAL_DEBUG);
 
   // Local player name input for standalone or walk-in play directly on /game
-  const [localPlayerName, setLocalPlayerName] = useState('');
+  const [localPlayerName, setLocalPlayerName] = useState("");
   const localPlayerNameRef = useRef(localPlayerName);
   localPlayerNameRef.current = localPlayerName;
 
@@ -151,29 +153,29 @@ export function GameScreen() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         setShowLeaderboard(false);
         return;
       }
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
           target.isContentEditable)
       ) {
         return;
       }
 
-      if (event.key === 'd' || event.key === 'D') {
+      if (event.key === "d" || event.key === "D") {
         setShowDebugHud((prev) => !prev);
-      } else if (event.key === 'l' || event.key === 'L') {
+      } else if (event.key === "l" || event.key === "L") {
         setShowLeaderboard((prev) => !prev);
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   // Unlock Web Audio API on first user gesture
@@ -181,14 +183,14 @@ export function GameScreen() {
     const unlockAudio = () => {
       soundRef.current?.unlock();
     };
-    window.addEventListener('pointerdown', unlockAudio, { passive: true });
-    window.addEventListener('keydown', unlockAudio, { passive: true });
-    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    window.addEventListener("pointerdown", unlockAudio, { passive: true });
+    window.addEventListener("keydown", unlockAudio, { passive: true });
+    window.addEventListener("touchstart", unlockAudio, { passive: true });
 
     return () => {
-      window.removeEventListener('pointerdown', unlockAudio);
-      window.removeEventListener('keydown', unlockAudio);
-      window.removeEventListener('touchstart', unlockAudio);
+      window.removeEventListener("pointerdown", unlockAudio);
+      window.removeEventListener("keydown", unlockAudio);
+      window.removeEventListener("touchstart", unlockAudio);
     };
   }, []);
 
@@ -197,18 +199,18 @@ export function GameScreen() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     const sound = new SoundManager();
     sound.setMuted(useGameStore.getState().isMuted);
     soundRef.current = sound;
 
-    let prevPhase: GameHudSnapshot['phase'] = 'IDLE';
+    let prevPhase: GameHudSnapshot["phase"] = "IDLE";
 
     const engine = new GameEngine(sound, {
       onHudUpdate: (snapshot) => {
-        if (prevPhase === 'IDLE' && snapshot.phase === 'COUNTDOWN') {
+        if (prevPhase === "IDLE" && snapshot.phase === "COUNTDOWN") {
           const queued = isConnectedRef.current
             ? currentPlayerRef.current
             : null;
@@ -220,12 +222,12 @@ export function GameScreen() {
                 fromQueue: true,
               }
             : {
-                nickname: typedName || 'Guest',
+                nickname: typedName || "Guest",
                 fromQueue: false,
               };
           setIsNewRecord(false);
           setShowLeaderboard(false);
-        } else if (snapshot.phase === 'IDLE') {
+        } else if (snapshot.phase === "IDLE") {
           activeRoundPlayerRef.current = null;
           setIsNewRecord(false);
         }
@@ -235,7 +237,7 @@ export function GameScreen() {
       },
       onRoundEnd: (summary) => {
         const roundPlayer = activeRoundPlayerRef.current ?? {
-          nickname: 'Guest',
+          nickname: "Guest",
           fromQueue: false,
         };
 
@@ -279,7 +281,7 @@ export function GameScreen() {
     };
 
     resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
+    window.addEventListener("resize", resizeCanvas);
 
     let frameId = 0;
     let lastTime = performance.now();
@@ -321,7 +323,7 @@ export function GameScreen() {
 
     return () => {
       window.cancelAnimationFrame(frameId);
-      window.removeEventListener('resize', resizeCanvas);
+      window.removeEventListener("resize", resizeCanvas);
       sound.dispose();
       soundRef.current = null;
       engineRef.current = null;
@@ -341,14 +343,14 @@ export function GameScreen() {
       }))
     : localHighScores.map((entry) => ({
         key: String(entry.timestamp),
-        nickname: entry.nickname || 'Guest',
+        nickname: entry.nickname || "Guest",
         score: entry.score,
         bugsSliced: entry.bugsSliced,
         tier: entry.rewardTier.label,
       }));
 
   const displayedPlayer =
-    (hud.phase === 'PLAYING' || hud.phase === 'COUNTDOWN') &&
+    (hud.phase === "PLAYING" || hud.phase === "COUNTDOWN") &&
     activeRoundPlayerRef.current
       ? activeRoundPlayerRef.current
       : isConnected && currentPlayer
@@ -356,17 +358,17 @@ export function GameScreen() {
             nickname: currentPlayer.nickname,
           }
         : {
-            nickname: localPlayerName.trim() || 'Guest',
+            nickname: localPlayerName.trim() || "Guest",
           };
 
   const timeLeftSec = Math.ceil(hud.timeLeftMs / 1000);
-  const isUrgentTime = hud.phase === 'PLAYING' && hud.timeLeftMs <= 5_000;
-  const isBoostActive = hud.phase === 'PLAYING' && hud.boostTimeLeftMs > 0;
+  const isUrgentTime = hud.phase === "PLAYING" && hud.timeLeftMs <= 5_000;
+  const isBoostActive = hud.phase === "PLAYING" && hud.boostTimeLeftMs > 0;
   const boostPercent = isBoostActive
     ? Math.min(100, (hud.boostTimeLeftMs / hud.boostDurationMs) * 100)
     : 0;
   const resultPercent =
-    hud.phase === 'RESULT'
+    hud.phase === "RESULT"
       ? Math.min(100, (hud.resultTimeLeftMs / hud.resultDurationMs) * 100)
       : 0;
 
@@ -379,23 +381,23 @@ export function GameScreen() {
         muted
         autoPlay
         className={`absolute inset-0 h-full w-full -scale-x-100 object-cover transition-opacity duration-300 ${
-          inputMode === 'webcam' && isReady ? 'opacity-100' : 'opacity-0'
+          inputMode === "webcam" && isReady ? "opacity-100" : "opacity-0"
         }`}
       />
 
       {/* Subtle dark vignette over webcam for high-contrast game legibility */}
-      {inputMode === 'webcam' && isReady && (
+      {inputMode === "webcam" && isReady && (
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/45 via-transparent to-slate-950/55" />
       )}
 
       {/* Subtle grid background in Mouse Dev Fallback mode */}
-      {inputMode === 'mouse' && (
+      {inputMode === "mouse" && (
         <div
           className="pointer-events-none absolute inset-0"
           style={{
             backgroundImage:
-              'radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.18) 1px, transparent 0)',
-            backgroundSize: '32px 32px',
+              "radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.18) 1px, transparent 0)",
+            backgroundSize: "32px 32px",
           }}
         />
       )}
@@ -409,45 +411,45 @@ export function GameScreen() {
       {/* Top-left controls & status */}
       <div className="pointer-events-auto absolute top-4 left-4 z-10 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/80 px-3.5 py-2 text-xs font-semibold text-slate-100 shadow-lg backdrop-blur-md">
-          {inputMode === 'webcam' ? (
+          {inputMode === "webcam" ? (
             <Camera className="h-3.5 w-3.5 text-cyan-400" />
           ) : (
             <MousePointer2 className="h-3.5 w-3.5 text-amber-400" />
           )}
-          <span>{inputMode === 'webcam' ? 'Webcam' : 'Mouse Mode'}</span>
+          <span>{inputMode === "webcam" ? "Webcam" : "Mouse Mode"}</span>
         </div>
 
         <button
           type="button"
           onClick={toggleInputMode}
-          className="cursor-pointer rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-cyan-400/60 hover:text-white backdrop-blur-md"
+          className="cursor-pointer rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-300 backdrop-blur-md transition hover:border-cyan-400/60 hover:text-white"
         >
           <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">
             M
-          </kbd>{' '}
+          </kbd>{" "}
           Mode
         </button>
 
         <button
           type="button"
           onClick={() => setShowDebugHud((prev) => !prev)}
-          className={`cursor-pointer rounded-full border px-3 py-2 text-xs font-medium transition backdrop-blur-md ${
+          className={`cursor-pointer rounded-full border px-3 py-2 text-xs font-medium backdrop-blur-md transition ${
             showDebugHud
-              ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
-              : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-white'
+              ? "border-cyan-400/60 bg-cyan-500/20 text-cyan-200"
+              : "border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-white"
           }`}
         >
           <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">
             D
-          </kbd>{' '}
+          </kbd>{" "}
           Debug
         </button>
 
         <button
           type="button"
           onClick={toggleMute}
-          aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
-          className="cursor-pointer rounded-full border border-slate-700/80 bg-slate-900/80 p-2 text-slate-300 transition hover:border-cyan-400/60 hover:text-white backdrop-blur-md"
+          aria-label={isMuted ? "Unmute sound effects" : "Mute sound effects"}
+          className="cursor-pointer rounded-full border border-slate-700/80 bg-slate-900/80 p-2 text-slate-300 backdrop-blur-md transition hover:border-cyan-400/60 hover:text-white"
         >
           {isMuted ? (
             <VolumeX className="h-4 w-4 text-rose-400" />
@@ -464,8 +466,8 @@ export function GameScreen() {
         <div
           className={`flex items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold backdrop-blur-md ${
             isConnected
-              ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-              : 'border-slate-700/80 bg-slate-900/80 text-slate-400'
+              ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+              : "border-slate-700/80 bg-slate-900/80 text-slate-400"
           }`}
         >
           {isConnected ? (
@@ -473,7 +475,7 @@ export function GameScreen() {
           ) : (
             <WifiOff className="h-3.5 w-3.5" />
           )}
-          <span>{isConnected ? 'Booth Sync' : 'Standalone'}</span>
+          <span>{isConnected ? "Booth Sync" : "Standalone"}</span>
         </div>
       </div>
 
@@ -487,10 +489,10 @@ export function GameScreen() {
         <button
           type="button"
           onClick={() => setShowLeaderboard((prev) => !prev)}
-          className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold shadow-lg transition backdrop-blur-md ${
+          className={`flex cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold shadow-lg backdrop-blur-md transition ${
             showLeaderboard
-              ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-              : 'border-amber-400/40 bg-slate-900/85 text-amber-300 hover:border-amber-400 hover:bg-amber-500/15'
+              ? "border-amber-400 bg-amber-500/25 text-amber-200"
+              : "border-amber-400/40 bg-slate-900/85 text-amber-300 hover:border-amber-400 hover:bg-amber-500/15"
           }`}
         >
           <Trophy className="h-4 w-4 text-amber-400" />
@@ -517,10 +519,10 @@ export function GameScreen() {
               <p
                 className={`text-base font-black ${
                   debugTelemetry.fps >= 50
-                    ? 'text-emerald-300'
+                    ? "text-emerald-300"
                     : debugTelemetry.fps >= 30
-                      ? 'text-amber-300'
-                      : 'text-rose-400'
+                      ? "text-amber-300"
+                      : "text-rose-400"
                 }`}
               >
                 {debugTelemetry.fps}
@@ -529,9 +531,9 @@ export function GameScreen() {
             <div className="rounded-lg bg-slate-900/90 px-2.5 py-2">
               <p className="text-[10px] text-slate-400">MediaPipe Infer</p>
               <p className="text-base font-black text-cyan-300">
-                {inputMode === 'webcam'
+                {inputMode === "webcam"
                   ? `${debugTelemetry.inferenceMs.toFixed(1)} ms`
-                  : 'Mouse'}
+                  : "Mouse"}
               </p>
             </div>
           </div>
@@ -541,11 +543,11 @@ export function GameScreen() {
               <span className="text-slate-400">WebSocket</span>
               <span
                 className={
-                  connectionStatus === 'connected'
-                    ? 'font-bold text-emerald-300'
-                    : connectionStatus === 'connecting'
-                      ? 'font-bold text-amber-300'
-                      : 'font-bold text-rose-400'
+                  connectionStatus === "connected"
+                    ? "font-bold text-emerald-300"
+                    : connectionStatus === "connecting"
+                      ? "font-bold text-amber-300"
+                      : "font-bold text-rose-400"
                 }
               >
                 {connectionStatus.toUpperCase()}
@@ -561,7 +563,7 @@ export function GameScreen() {
             <div className="flex justify-between">
               <span className="text-slate-400">Round / Spawn</span>
               <span className="text-slate-200">
-                {settings.gameDurationSec}s •{' '}
+                {settings.gameDurationSec}s •{" "}
                 {settings.spawnRateMultiplier.toFixed(1)}x
               </span>
             </div>
@@ -590,7 +592,7 @@ export function GameScreen() {
                     <div className="flex items-center justify-between text-[11px]">
                       <span
                         className={
-                          h.handId === 0 ? 'text-cyan-300' : 'text-pink-300'
+                          h.handId === 0 ? "text-cyan-300" : "text-pink-300"
                         }
                       >
                         Hand #{h.handId + 1}
@@ -598,18 +600,18 @@ export function GameScreen() {
                       <span
                         className={
                           h.isSlicing
-                            ? 'font-bold text-emerald-300'
-                            : 'text-slate-300'
+                            ? "font-bold text-emerald-300"
+                            : "text-slate-300"
                         }
                       >
-                        {Math.round(h.velocity)} px/s{' '}
-                        {h.isSlicing ? '⚡SLICE' : ''}
+                        {Math.round(h.velocity)} px/s{" "}
+                        {h.isSlicing ? "⚡SLICE" : ""}
                       </span>
                     </div>
                     <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-800">
                       <div
                         className={`h-full rounded-full transition-[width] duration-75 ${
-                          h.isSlicing ? 'bg-emerald-400' : 'bg-cyan-500/70'
+                          h.isSlicing ? "bg-emerald-400" : "bg-cyan-500/70"
                         }`}
                         style={{ width: `${pct}%` }}
                       />
@@ -627,12 +629,12 @@ export function GameScreen() {
       )}
 
       {/* Top-center Current Player Banner during IDLE (with inline name input when no queue player) */}
-      {hud.phase === 'IDLE' && (
+      {hud.phase === "IDLE" && (
         <div className="pointer-events-auto absolute top-16 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-cyan-400/35 bg-slate-900/85 px-6 py-3 text-center shadow-2xl backdrop-blur-md">
           <span className="text-[10px] font-extrabold tracking-widest text-cyan-400 uppercase">
             {isConnected && currentPlayer
-              ? 'Up Next at the Booth'
-              : 'Player Name (Optional)'}
+              ? "Up Next at the Booth"
+              : "Player Name (Optional)"}
           </span>
           {isConnected && currentPlayer ? (
             <span className="text-2xl font-black text-white">
@@ -646,14 +648,14 @@ export function GameScreen() {
               value={localPlayerName}
               onChange={(e) => setLocalPlayerName(e.target.value)}
               placeholder="Enter name (Guest)"
-              className="w-56 select-text rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-1.5 text-center text-sm font-bold text-white placeholder-slate-500 outline-none transition focus:border-cyan-400"
+              className="w-56 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-1.5 text-center text-sm font-bold text-white placeholder-slate-500 transition outline-none select-text focus:border-cyan-400"
             />
           )}
         </div>
       )}
 
       {/* Top-center Live Gameplay HUD (Score, Timer, 2x Coffee Boost bar) */}
-      {(hud.phase === 'PLAYING' || hud.phase === 'COUNTDOWN') && (
+      {(hud.phase === "PLAYING" || hud.phase === "COUNTDOWN") && (
         <div className="pointer-events-none absolute top-4 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
           <div className="flex items-center gap-6 rounded-2xl border border-slate-700/80 bg-slate-900/85 px-6 py-2.5 shadow-2xl backdrop-blur-md">
             <div className="flex flex-col items-center">
@@ -673,7 +675,7 @@ export function GameScreen() {
               </span>
               <span
                 className={`font-mono text-3xl leading-none font-black ${
-                  isUrgentTime ? 'animate-pulse text-rose-400' : 'text-cyan-300'
+                  isUrgentTime ? "animate-pulse text-rose-400" : "text-cyan-300"
                 }`}
               >
                 {timeLeftSec}s
@@ -703,29 +705,25 @@ export function GameScreen() {
         </div>
       )}
 
-      {/* Bottom Item Legend during IDLE */}
-      {hud.phase === 'IDLE' && (
+      {/* Bottom Item Legend during IDLE (driven by src/config/items.ts) */}
+      {hud.phase === "IDLE" && (
         <div className="pointer-events-none absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 flex-wrap items-center justify-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/80 px-5 py-3 text-xs font-semibold text-slate-200 shadow-2xl backdrop-blur-md">
-          <span className="flex items-center gap-1.5">
-            <span className="text-lg">🐛</span>
-            <span className="text-emerald-300">+10</span>
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1.5">
-            <span className="text-lg">🔥</span>
-            <span className="text-orange-300">+30 Fast</span>
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1.5">
-            <span className="text-lg">☕</span>
-            <span className="text-amber-300">2x Score (5s)</span>
-          </span>
-          <span className="text-slate-600">•</span>
-          <span className="flex items-center gap-1.5">
-            <span className="text-lg">🏖️</span>
-            <span className="text-rose-400">-30 Avoid!</span>
-          </span>
-          <span className="text-slate-600">•</span>
+          {ITEM_ORDER.map((type) => {
+            const cfg = ITEM_CONFIG[type];
+            return (
+              <Fragment key={type}>
+                <span className="flex items-center gap-1.5">
+                  <ItemIcon
+                    type={type}
+                    imgClassName="h-5 w-5"
+                    emojiClassName="text-lg"
+                  />
+                  <span className={cfg.legendColorClass}>{cfg.legendText}</span>
+                </span>
+                <span className="text-slate-600">•</span>
+              </Fragment>
+            );
+          })}
           <span className="flex items-center gap-1 text-yellow-300">
             <Zap className="h-3.5 w-3.5" /> 3+ Quick Slice = Combo!
           </span>
@@ -733,7 +731,7 @@ export function GameScreen() {
       )}
 
       {/* RESULT Overlay Card with Reward Tier & 8-second Auto-Reset */}
-      {hud.phase === 'RESULT' && hud.rewardTier && (
+      {hud.phase === "RESULT" && hud.rewardTier && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
           <div className="flex w-full max-w-md flex-col items-center gap-5 rounded-3xl border border-slate-700/80 bg-slate-900/95 p-7 text-center shadow-2xl">
             {isNewRecord && (
@@ -759,7 +757,7 @@ export function GameScreen() {
               {hud.rewardTier.label}
               {hud.rewardTier.minScore > 0
                 ? ` (${hud.rewardTier.minScore}+ pts)`
-                : ''}
+                : ""}
             </div>
 
             <div className="grid w-full grid-cols-3 gap-2 rounded-2xl border border-slate-800 bg-slate-950/70 p-3 text-center">
@@ -776,7 +774,7 @@ export function GameScreen() {
                   Max Combo
                 </p>
                 <p className="font-mono text-xl font-bold text-yellow-300">
-                  {hud.maxCombo > 0 ? `x${hud.maxCombo}` : '-'}
+                  {hud.maxCombo > 0 ? `x${hud.maxCombo}` : "-"}
                 </p>
               </div>
               <div>
@@ -835,7 +833,9 @@ export function GameScreen() {
                     Top 10 Leaderboard
                   </h2>
                   <p className="text-[11px] font-medium text-slate-400">
-                    {isConnected ? 'Live Booth Sync' : 'Local Standalone High Scores'}
+                    {isConnected
+                      ? "Live Booth Sync"
+                      : "Local Standalone High Scores"}
                   </p>
                 </div>
               </div>
@@ -870,18 +870,27 @@ export function GameScreen() {
                 {displayLeaderboard.map((entry, idx) => {
                   const medal =
                     idx === 0
-                      ? { emoji: '🥇', row: 'border-amber-400/45 bg-amber-500/10' }
+                      ? {
+                          emoji: "🥇",
+                          row: "border-amber-400/45 bg-amber-500/10",
+                        }
                       : idx === 1
-                        ? { emoji: '🥈', row: 'border-slate-400/35 bg-slate-400/10' }
+                        ? {
+                            emoji: "🥈",
+                            row: "border-slate-400/35 bg-slate-400/10",
+                          }
                         : idx === 2
-                          ? { emoji: '🥉', row: 'border-orange-400/35 bg-orange-500/10' }
+                          ? {
+                              emoji: "🥉",
+                              row: "border-orange-400/35 bg-orange-500/10",
+                            }
                           : null;
 
                   return (
                     <li
                       key={entry.key}
                       className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 ${
-                        medal ? medal.row : 'border-slate-800 bg-slate-950/60'
+                        medal ? medal.row : "border-slate-800 bg-slate-950/60"
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -896,7 +905,7 @@ export function GameScreen() {
                             {entry.tier}
                             {entry.bugsSliced > 0
                               ? ` • ${entry.bugsSliced} bugs`
-                              : ''}
+                              : ""}
                           </p>
                         </div>
                       </div>
@@ -914,7 +923,7 @@ export function GameScreen() {
       )}
 
       {/* Loading indicator for webcam + MediaPipe initialization */}
-      {inputMode === 'webcam' && isLoading && !error && (
+      {inputMode === "webcam" && isLoading && !error && (
         <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/90 px-8 py-6 text-center shadow-2xl">
             <Loader2 className="h-8 w-8 animate-spin text-cyan-400" />
@@ -929,7 +938,7 @@ export function GameScreen() {
       )}
 
       {/* Error state if webcam is unavailable */}
-      {inputMode === 'webcam' && error && (
+      {inputMode === "webcam" && error && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/85 p-6 backdrop-blur-sm">
           <div className="flex max-w-md flex-col items-center gap-4 rounded-2xl border border-rose-500/40 bg-slate-900/95 p-6 text-center shadow-2xl">
             <AlertTriangle className="h-10 w-10 text-amber-400" />

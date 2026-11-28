@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useGameStore } from '../store/useGameStore';
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useGameStore } from "../store/useGameStore";
 import {
   DEFAULT_GAME_SETTINGS,
   type BoothState,
@@ -9,9 +9,9 @@ import {
   type QueuePlayer,
   type ScoreSubmitPayload,
   type ServerToClientMessage,
-} from '../types/booth';
+} from "../types/booth";
 
-export type ConnectionStatus = 'connecting' | 'connected' | 'offline';
+export type ConnectionStatus = "connecting" | "connected" | "offline";
 
 export interface UseBoothSyncOptions {
   /** Called whenever the server broadcasts a FORCE_RESET event */
@@ -52,11 +52,11 @@ const INITIAL_STATE: BoothState = {
 };
 
 function buildWsUrl(port: number): string {
-  if (typeof window === 'undefined') {
+  if (typeof window === "undefined") {
     return `ws://localhost:${port}`;
   }
-  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const hostname = window.location.hostname || 'localhost';
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const hostname = window.location.hostname || "localhost";
   return `${protocol}//${hostname}:${port}`;
 }
 
@@ -67,7 +67,7 @@ export function useBoothSync(
 
   const wsUrl = buildWsUrl(port);
   const [connectionStatus, setConnectionStatus] =
-    useState<ConnectionStatus>('connecting');
+    useState<ConnectionStatus>("connecting");
   const [boothState, setBoothState] = useState<BoothState>(INITIAL_STATE);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -86,14 +86,14 @@ export function useBoothSync(
       if (isUnmounted) return;
 
       setConnectionStatus((prev) =>
-        prev === 'connected' ? 'connected' : 'connecting',
+        prev === "connected" ? "connected" : "connecting",
       );
 
       let socket: WebSocket;
       try {
         socket = new WebSocket(wsUrl);
       } catch {
-        setConnectionStatus('offline');
+        setConnectionStatus("offline");
         scheduleReconnect();
         return;
       }
@@ -106,8 +106,8 @@ export function useBoothSync(
           return;
         }
         retryAttempt = 0;
-        setConnectionStatus('connected');
-        const syncMsg: ClientToServerMessage = { type: 'STATE_SYNC' };
+        setConnectionStatus("connected");
+        const syncMsg: ClientToServerMessage = { type: "STATE_SYNC" };
         socket.send(JSON.stringify(syncMsg));
       };
 
@@ -115,12 +115,12 @@ export function useBoothSync(
         if (isUnmounted) return;
         try {
           const msg = JSON.parse(String(event.data)) as ServerToClientMessage;
-          if (msg.type === 'STATE_SYNC' && msg.payload) {
+          if (msg.type === "STATE_SYNC" && msg.payload) {
             setBoothState(msg.payload);
             if (msg.payload.settings) {
               updateLocalSettings(msg.payload.settings);
             }
-          } else if (msg.type === 'FORCE_RESET') {
+          } else if (msg.type === "FORCE_RESET") {
             onForceResetRef.current?.();
           }
         } catch {
@@ -137,7 +137,7 @@ export function useBoothSync(
           wsRef.current = null;
         }
         if (isUnmounted) return;
-        setConnectionStatus('offline');
+        setConnectionStatus("offline");
         scheduleReconnect();
       };
     };
@@ -178,35 +178,36 @@ export function useBoothSync(
   const addToQueue = useCallback(
     (nickname: string) =>
       sendMessage({
-        type: 'QUEUE_ADD',
+        type: "QUEUE_ADD",
         payload: { nickname: nickname.trim() },
       }),
     [sendMessage],
   );
 
   const removeFromQueue = useCallback(
-    (id: string) => sendMessage({ type: 'QUEUE_REMOVE', payload: { id } }),
+    (id: string) => sendMessage({ type: "QUEUE_REMOVE", payload: { id } }),
     [sendMessage],
   );
 
   const nextInQueue = useCallback(
-    () => sendMessage({ type: 'QUEUE_NEXT' }),
+    () => sendMessage({ type: "QUEUE_NEXT" }),
     [sendMessage],
   );
 
   const submitScore = useCallback(
     (payload: ScoreSubmitPayload) =>
-      sendMessage({ type: 'SCORE_SUBMIT', payload }),
+      sendMessage({ type: "SCORE_SUBMIT", payload }),
     [sendMessage],
   );
 
   const deleteLeaderboardEntry = useCallback(
-    (id: string) => sendMessage({ type: 'LEADERBOARD_DELETE', payload: { id } }),
+    (id: string) =>
+      sendMessage({ type: "LEADERBOARD_DELETE", payload: { id } }),
     [sendMessage],
   );
 
   const clearLeaderboard = useCallback(
-    () => sendMessage({ type: 'LEADERBOARD_CLEAR' }),
+    () => sendMessage({ type: "LEADERBOARD_CLEAR" }),
     [sendMessage],
   );
 
@@ -214,30 +215,31 @@ export function useBoothSync(
     (partial: Partial<GameSettings>) => {
       // Always update local Zustand store immediately so sliders feel instant and standalone works offline
       updateLocalSettings(partial);
-      return sendMessage({ type: 'SETTINGS_UPDATE', payload: partial });
+      return sendMessage({ type: "SETTINGS_UPDATE", payload: partial });
     },
     [sendMessage, updateLocalSettings],
   );
 
   const forceReset = useCallback(
     (opts?: { clearQueue?: boolean; clearLeaderboard?: boolean }) =>
-      sendMessage({ type: 'FORCE_RESET', payload: opts }),
+      sendMessage({ type: "FORCE_RESET", payload: opts }),
     [sendMessage],
   );
 
   const requestSync = useCallback(
-    () => sendMessage({ type: 'STATE_SYNC' }),
+    () => sendMessage({ type: "STATE_SYNC" }),
     [sendMessage],
   );
 
   return {
     connectionStatus,
-    isConnected: connectionStatus === 'connected',
+    isConnected: connectionStatus === "connected",
     wsUrl,
     queue: boothState.queue,
     currentPlayer: boothState.queue[0] ?? null,
     leaderboard: boothState.leaderboard,
-    settings: connectionStatus === 'connected' ? boothState.settings : localSettings,
+    settings:
+      connectionStatus === "connected" ? boothState.settings : localSettings,
     lanIps: boothState.lanIps ?? [],
     addToQueue,
     removeFromQueue,

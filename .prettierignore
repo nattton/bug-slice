@@ -1,0 +1,6 @@
+node_modules
+dist
+dist-ssr
+public/mediapipe
+package-lock.json
+server/leaderboard.json

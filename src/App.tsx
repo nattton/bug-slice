@@ -1,8 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
-import { AdminPanel } from './pages/AdminPanel';
-import { GameScreen } from './pages/GameScreen';
-import { Launcher } from './pages/Launcher';
-import { TabletBooth } from './pages/TabletBooth';
+import { Navigate, Route, Routes } from "react-router-dom";
+import { AdminPanel } from "./pages/AdminPanel";
+import { GameScreen } from "./pages/GameScreen";
+import { Launcher } from "./pages/Launcher";
+import { TabletBooth } from "./pages/TabletBooth";
 
 export function App() {
   return (

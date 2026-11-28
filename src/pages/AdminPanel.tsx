@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -14,10 +14,10 @@ import {
   Wifi,
   WifiOff,
   X,
-} from 'lucide-react';
-import { useBoothSync } from '../hooks/useBoothSync';
-import { useGameStore } from '../store/useGameStore';
-import { DEFAULT_GAME_SETTINGS } from '../types/booth';
+} from "lucide-react";
+import { useBoothSync } from "../hooks/useBoothSync";
+import { useGameStore } from "../store/useGameStore";
+import { DEFAULT_GAME_SETTINGS } from "../types/booth";
 
 function escapeCsvCell(value: string | number): string {
   const str = String(value);
@@ -71,7 +71,7 @@ export function AdminPanel() {
       }))
     : localHighScores.map((entry) => ({
         key: String(entry.timestamp),
-        nickname: entry.nickname || 'Guest',
+        nickname: entry.nickname || "Guest",
         score: entry.score,
         bugsSliced: entry.bugsSliced,
         maxCombo: entry.maxCombo,
@@ -81,13 +81,13 @@ export function AdminPanel() {
 
   const handleExportCsv = () => {
     const headers = [
-      'Rank',
-      'Nickname',
-      'Score',
-      'Bugs Sliced',
-      'Max Combo',
-      'Reward Tier',
-      'Timestamp',
+      "Rank",
+      "Nickname",
+      "Score",
+      "Bugs Sliced",
+      "Max Combo",
+      "Reward Tier",
+      "Timestamp",
     ];
     const rows = activeEntries.map((entry, idx) => [
       idx + 1,
@@ -100,12 +100,12 @@ export function AdminPanel() {
     ]);
 
     const csv = [headers, ...rows]
-      .map((row) => row.map(escapeCsvCell).join(','))
-      .join('\r\n');
+      .map((row) => row.map(escapeCsvCell).join(","))
+      .join("\r\n");
 
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
+    const link = document.createElement("a");
     const dateStamp = new Date().toISOString().slice(0, 10);
     link.href = url;
     link.download = `bug-slicer-leaderboard-${dateStamp}.csv`;
@@ -122,13 +122,13 @@ export function AdminPanel() {
     }
     clearLocalHighScores();
     setConfirmClear(false);
-    showToast('Cleared all leaderboard scores');
+    showToast("Cleared all leaderboard scores");
   };
 
   const handleResetDefaults = () => {
     resetLocalSettings();
     updateSettings(DEFAULT_GAME_SETTINGS);
-    showToast('Restored default calibration settings');
+    showToast("Restored default calibration settings");
   };
 
   return (
@@ -158,8 +158,8 @@ export function AdminPanel() {
             <div
               className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${
                 isConnected
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-amber-500/40 bg-amber-500/15 text-amber-300"
               }`}
             >
               {isConnected ? (
@@ -168,11 +168,11 @@ export function AdminPanel() {
                 <WifiOff className="h-4 w-4 animate-pulse" />
               )}
               <span>
-                {connectionStatus === 'connected'
+                {connectionStatus === "connected"
                   ? `Synced (${wsUrl})`
-                  : connectionStatus === 'connecting'
-                    ? 'Connecting...'
-                    : 'Standalone Mode'}
+                  : connectionStatus === "connecting"
+                    ? "Connecting..."
+                    : "Standalone Mode"}
               </span>
             </div>
 
@@ -181,7 +181,7 @@ export function AdminPanel() {
               disabled={!isConnected}
               onClick={() => {
                 forceReset();
-                showToast('Triggered FORCE_RESET on /game');
+                showToast("Triggered FORCE_RESET on /game");
               }}
               className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -318,10 +318,10 @@ export function AdminPanel() {
             </div>
 
             <p className="text-xs text-slate-400">
-              Tip: Press{' '}
+              Tip: Press{" "}
               <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">
                 D
-              </kbd>{' '}
+              </kbd>{" "}
               on <code className="text-cyan-300">/game</code> to open the Debug
               HUD and inspect real-time hand velocities under venue lighting.
             </p>
@@ -347,7 +347,7 @@ export function AdminPanel() {
                   disabled={!isConnected || queue.length === 0}
                   onClick={() => {
                     nextInQueue();
-                    showToast('Skipped current player');
+                    showToast("Skipped current player");
                   }}
                   className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-1.5 text-xs font-bold text-slate-200 transition hover:border-cyan-400/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                 >
@@ -359,8 +359,8 @@ export function AdminPanel() {
               {queue.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-800 py-8 text-center text-sm text-slate-500">
                   {isConnected
-                    ? 'No players currently in the queue.'
-                    : 'Connect to the WS server (npm run dev:all) to manage the live booth queue.'}
+                    ? "No players currently in the queue."
+                    : "Connect to the WS server (npm run dev:all) to manage the live booth queue."}
                 </div>
               ) : (
                 <ul className="flex flex-col gap-2">
@@ -369,8 +369,8 @@ export function AdminPanel() {
                       key={player.id}
                       className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
                         index === 0
-                          ? 'border-cyan-400/50 bg-cyan-500/10'
-                          : 'border-slate-800 bg-slate-950/60'
+                          ? "border-cyan-400/50 bg-cyan-500/10"
+                          : "border-slate-800 bg-slate-950/60"
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -379,7 +379,7 @@ export function AdminPanel() {
                         </span>
                         <div>
                           <p className="text-sm font-extrabold text-white">
-                            {player.nickname}{' '}
+                            {player.nickname}{" "}
                             {index === 0 && (
                               <span className="ml-1.5 rounded-full bg-cyan-400 px-2 py-0.5 text-[10px] font-black text-slate-950 uppercase">
                                 Current
@@ -415,7 +415,7 @@ export function AdminPanel() {
                     Leaderboard Management
                   </h2>
                   <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-slate-400">
-                    {isConnected ? 'Synced Top 10' : 'Local Storage'}
+                    {isConnected ? "Synced Top 10" : "Local Storage"}
                   </span>
                 </div>
 

@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from "react-router-dom";
 import {
   Gamepad2,
   Monitor,
@@ -7,14 +7,15 @@ import {
   Terminal,
   Wifi,
   WifiOff,
-} from 'lucide-react';
-import { useBoothSync } from '../hooks/useBoothSync';
+} from "lucide-react";
+import { ItemIcon } from "../components/ItemIcon";
+import { useBoothSync } from "../hooks/useBoothSync";
 
 export function Launcher() {
   const { isConnected, lanIps, queue, leaderboard } = useBoothSync();
 
-  const port = window.location.port || '5173';
-  const protocol = window.location.protocol || 'http:';
+  const port = window.location.port || "5173";
+  const protocol = window.location.protocol || "http:";
   const primaryLanIp = lanIps[0];
 
   return (
@@ -22,8 +23,12 @@ export function Launcher() {
       <div className="mx-auto flex max-w-5xl flex-col gap-8 px-5 py-10 sm:px-8">
         {/* Hero Header */}
         <header className="flex flex-col items-center gap-3 text-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-cyan-500/15 text-4xl ring-1 ring-cyan-400/40">
-            🐛
+          <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-cyan-500/15 ring-1 ring-cyan-400/40">
+            <ItemIcon
+              type="NORMAL_BUG"
+              imgClassName="h-10 w-10"
+              emojiClassName="text-4xl"
+            />
           </div>
           <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">
             Bug Slicer Booth Game
@@ -37,8 +42,8 @@ export function Launcher() {
           <div
             className={`mt-1 inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-bold ${
               isConnected
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-amber-500/40 bg-amber-500/15 text-amber-300"
             }`}
           >
             {isConnected ? (
@@ -49,7 +54,7 @@ export function Launcher() {
             <span>
               {isConnected
                 ? `WS Server Connected • ${queue.length} in queue • ${leaderboard.length} scores`
-                : 'WS Server Offline (Game still works in Standalone Mode)'}
+                : "WS Server Offline (Game still works in Standalone Mode)"}
             </span>
           </div>
         </header>
@@ -64,19 +69,17 @@ export function Launcher() {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/15 text-cyan-400 ring-1 ring-cyan-400/40">
                 <Gamepad2 className="h-6 w-6" />
               </div>
-              <h2 className="text-xl font-extrabold text-white">
-                Game Screen
-              </h2>
+              <h2 className="text-xl font-extrabold text-white">Game Screen</h2>
               <p className="text-xs leading-relaxed text-slate-400">
                 Fullscreen mirrored webcam + 60fps Canvas slicing engine for the
-                MacBook / TV display. Press{' '}
+                MacBook / TV display. Press{" "}
                 <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">
                   M
-                </kbd>{' '}
-                for mouse fallback or{' '}
+                </kbd>{" "}
+                for mouse fallback or{" "}
                 <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">
                   D
-                </kbd>{' '}
+                </kbd>{" "}
                 for Debug HUD.
               </p>
             </div>

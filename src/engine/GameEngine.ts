@@ -1,7 +1,8 @@
-import type { TrackedFinger } from '../hooks/useHandTracking';
-import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../types/booth';
-import { BladeTrail, lineCircleIntersects } from './BladeTrail';
-import { SoundManager } from './SoundManager';
+import { ITEM_CONFIG, type ItemVisualConfig } from "../config/items";
+import type { TrackedFinger } from "../hooks/useHandTracking";
+import { DEFAULT_GAME_SETTINGS, type GameSettings } from "../types/booth";
+import { BladeTrail, lineCircleIntersects } from "./BladeTrail";
+import { SoundManager } from "./SoundManager";
 import {
   getRewardTier,
   type BladeSegment,
@@ -13,51 +14,7 @@ import {
   type Particle,
   type RoundSummary,
   type SlicedHalf,
-} from './types';
-
-interface ItemVisualConfig {
-  emoji: string;
-  radius: number;
-  points: number;
-  glowColor: string;
-  ringColor: string;
-  particleColors: readonly string[];
-}
-
-const ITEM_CONFIG: Record<ItemType, ItemVisualConfig> = {
-  NORMAL_BUG: {
-    emoji: '🐛',
-    radius: 44,
-    points: 10,
-    glowColor: 'rgba(52, 211, 153, 0.45)',
-    ringColor: '#34d399',
-    particleColors: ['#34d399', '#6ee7b7', '#a7f3d0', '#fef08a'],
-  },
-  URGENT_BUG: {
-    emoji: '🔥',
-    radius: 34,
-    points: 30,
-    glowColor: 'rgba(251, 146, 60, 0.55)',
-    ringColor: '#fb923c',
-    particleColors: ['#fb923c', '#f97316', '#fde047', '#ef4444'],
-  },
-  COFFEE_BOOST: {
-    emoji: '☕',
-    radius: 42,
-    points: 0,
-    glowColor: 'rgba(251, 191, 36, 0.55)',
-    ringColor: '#fbbf24',
-    particleColors: ['#fbbf24', '#fde68a', '#ffffff', '#f59e0b'],
-  },
-  ANNUAL_LEAVE: {
-    emoji: '🏖️',
-    radius: 45,
-    points: -30,
-    glowColor: 'rgba(244, 63, 94, 0.5)',
-    ringColor: '#f43f5e',
-    particleColors: ['#f43f5e', '#fb7185', '#fda4af', '#ffffff'],
-  },
-};
+} from "./types";
 
 const COUNTDOWN_DURATION_MS = 3_000;
 const BOOST_DURATION_MS = 5_000;
@@ -74,8 +31,9 @@ export class GameEngine {
   private readonly bladeTrail: BladeTrail;
   private readonly sound: SoundManager;
   private readonly callbacks: GameEngineCallbacks;
+  private readonly itemImages = new Map<ItemType, HTMLImageElement>();
 
-  private phase: GameState = 'IDLE';
+  private phase: GameState = "IDLE";
   private width = 1280;
   private height = 720;
 
@@ -111,7 +69,7 @@ export class GameEngine {
 
   // Throttle HUD emissions to React
   private lastHudEmitTime = 0;
-  private lastHudKey = '';
+  private lastHudKey = "";
 
   constructor(sound: SoundManager, callbacks: GameEngineCallbacks = {}) {
     this.sound = sound;
@@ -121,6 +79,19 @@ export class GameEngine {
       sliceVelocityThreshold: 480,
       maxPointAgeMs: 170,
     });
+    this.preloadItemImages();
+  }
+
+  private preloadItemImages(): void {
+    if (typeof Image === "undefined") return;
+    for (const [type, config] of Object.entries(ITEM_CONFIG) as Array<
+      [ItemType, ItemVisualConfig]
+    >) {
+      if (!config.imageSrc) continue;
+      const img = new Image();
+      img.src = config.imageSrc;
+      this.itemImages.set(type, img);
+    }
   }
 
   public setViewport(width: number, height: number): void {
@@ -134,15 +105,23 @@ export class GameEngine {
 
   public applySettings(settings: GameSettings): void {
     this.bladeTrail.setVelocityThreshold(settings.sliceVelocityThreshold);
-    this.roundDurationMs = Math.max(30, Math.min(45, settings.gameDurationSec)) * 1000;
-    this.spawnRateMultiplier = Math.max(0.5, Math.min(2.0, settings.spawnRateMultiplier));
-    if (this.phase === 'IDLE') {
+    this.roundDurationMs =
+      Math.max(30, Math.min(45, settings.gameDurationSec)) * 1000;
+    this.spawnRateMultiplier = Math.max(
+      0.5,
+      Math.min(2.0, settings.spawnRateMultiplier),
+    );
+    if (this.phase === "IDLE") {
       this.emitHud(performance.now(), true);
     }
   }
 
   public getDebugMetrics(): {
-    handVelocities: Array<{ handId: number; velocity: number; isSlicing: boolean }>;
+    handVelocities: Array<{
+      handId: number;
+      velocity: number;
+      isSlicing: boolean;
+    }>;
     sliceVelocityThreshold: number;
     activeItems: number;
   } {
@@ -154,7 +133,7 @@ export class GameEngine {
   }
 
   public resetToIdle(now = performance.now()): void {
-    this.phase = 'IDLE';
+    this.phase = "IDLE";
     this.score = 0;
     this.bugsSliced = 0;
     this.maxCombo = 0;
@@ -170,7 +149,7 @@ export class GameEngine {
   }
 
   public startCountdown(now = performance.now()): void {
-    this.phase = 'COUNTDOWN';
+    this.phase = "COUNTDOWN";
     this.score = 0;
     this.bugsSliced = 0;
     this.maxCombo = 0;
@@ -183,23 +162,23 @@ export class GameEngine {
   }
 
   private startPlaying(now: number): void {
-    this.phase = 'PLAYING';
+    this.phase = "PLAYING";
     this.roundEndTime = now + this.roundDurationMs;
     this.nextSpawnTime = now + 250;
     this.sound.playCountdownBeep(true);
     this.spawnFloatingText(
       this.width / 2,
       this.height * 0.42,
-      'SLICE!',
+      "SLICE!",
       `${Math.round(this.roundDurationMs / 1000)}s GO!`,
-      '#22d3ee',
+      "#22d3ee",
       1.35,
     );
     this.emitHud(now, true);
   }
 
   private finishRound(now: number): void {
-    this.phase = 'RESULT';
+    this.phase = "RESULT";
     this.resultEndTime = now + RESULT_DURATION_MS;
     this.boostEndTime = 0;
     this.sound.playRoundEnd();
@@ -219,7 +198,10 @@ export class GameEngine {
     return {
       x: this.width / 2,
       y: this.height / 2,
-      radius: Math.min(82, Math.max(62, Math.min(this.width, this.height) * 0.11)),
+      radius: Math.min(
+        82,
+        Math.max(62, Math.min(this.width, this.height) * 0.11),
+      ),
     };
   }
 
@@ -255,13 +237,13 @@ export class GameEngine {
     }
 
     // Phase-specific logic
-    if (this.phase === 'IDLE') {
+    if (this.phase === "IDLE") {
       this.updateIdle(activeSegments, now);
-    } else if (this.phase === 'COUNTDOWN') {
+    } else if (this.phase === "COUNTDOWN") {
       this.updateCountdown(now);
-    } else if (this.phase === 'PLAYING') {
+    } else if (this.phase === "PLAYING") {
       this.updatePlaying(dt, now, activeSegments);
-    } else if (this.phase === 'RESULT') {
+    } else if (this.phase === "RESULT") {
       if (now >= this.resultEndTime) {
         this.resetToIdle(now);
       }
@@ -272,7 +254,10 @@ export class GameEngine {
     this.emitHud(now, false);
   }
 
-  private updateIdle(activeSegments: readonly BladeSegment[], now: number): void {
+  private updateIdle(
+    activeSegments: readonly BladeSegment[],
+    now: number,
+  ): void {
     if (activeSegments.length === 0) return;
 
     const target = this.getStartTarget();
@@ -289,11 +274,16 @@ export class GameEngine {
         )
       ) {
         this.sound.playBugPop(true);
-        this.spawnBurst(target.x, target.y, ['#22d3ee', '#34d399', '#fde047', '#ffffff'], 28);
+        this.spawnBurst(
+          target.x,
+          target.y,
+          ["#22d3ee", "#34d399", "#fde047", "#ffffff"],
+          28,
+        );
         this.spawnSlicedHalves(
           {
             id: 0,
-            type: 'NORMAL_BUG',
+            type: "NORMAL_BUG",
             x: target.x,
             y: target.y,
             vx: 0,
@@ -400,13 +390,13 @@ export class GameEngine {
     const roll = Math.random();
     let type: ItemType;
     if (roll < 0.58) {
-      type = 'NORMAL_BUG';
+      type = "NORMAL_BUG";
     } else if (roll < 0.78) {
-      type = 'URGENT_BUG';
+      type = "URGENT_BUG";
     } else if (roll < 0.88) {
-      type = 'COFFEE_BOOST';
+      type = "COFFEE_BOOST";
     } else {
-      type = 'ANNUAL_LEAVE';
+      type = "ANNUAL_LEAVE";
     }
 
     const config = ITEM_CONFIG[type];
@@ -415,7 +405,7 @@ export class GameEngine {
     const y = this.height + config.radius + 12;
 
     const gravity = this.getGravity();
-    const isUrgent = type === 'URGENT_BUG';
+    const isUrgent = type === "URGENT_BUG";
 
     // Aim apex between 62% and 88% up from the bottom of the viewport
     const minApex = this.height * (isUrgent ? 0.72 : 0.6);
@@ -458,34 +448,34 @@ export class GameEngine {
     this.spawnBurst(item.x, item.y, config.particleColors, 18);
     this.spawnSlicedHalves(item, seg);
 
-    if (item.type === 'NORMAL_BUG' || item.type === 'URGENT_BUG') {
+    if (item.type === "NORMAL_BUG" || item.type === "URGENT_BUG") {
       const gained = config.points * multiplier;
       this.score += gained;
       this.bugsSliced += 1;
-      this.sound.playBugPop(item.type === 'URGENT_BUG');
+      this.sound.playBugPop(item.type === "URGENT_BUG");
 
       this.spawnFloatingText(
         item.x,
         item.y - 12,
         `+${gained}`,
-        isBoostActive ? '2x BOOST' : undefined,
-        item.type === 'URGENT_BUG' ? '#fb923c' : '#34d399',
-        item.type === 'URGENT_BUG' ? 1.2 : 1.0,
+        isBoostActive ? "2x BOOST" : undefined,
+        item.type === "URGENT_BUG" ? "#fb923c" : "#34d399",
+        item.type === "URGENT_BUG" ? 1.2 : 1.0,
       );
 
       this.trackCombo(item.x, item.y, now, multiplier);
-    } else if (item.type === 'COFFEE_BOOST') {
+    } else if (item.type === "COFFEE_BOOST") {
       this.boostEndTime = now + BOOST_DURATION_MS;
       this.sound.playCoffeePowerUp();
       this.spawnFloatingText(
         item.x,
         item.y - 16,
-        '2x COFFEE BOOST!',
-        '5 SECONDS',
-        '#fbbf24',
+        "2x COFFEE BOOST!",
+        "5 SECONDS",
+        "#fbbf24",
         1.3,
       );
-    } else if (item.type === 'ANNUAL_LEAVE') {
+    } else if (item.type === "ANNUAL_LEAVE") {
       this.score = Math.max(0, this.score + config.points);
       this.shakeIntensity = 22;
       this.damageFlashAlpha = 0.42;
@@ -494,8 +484,8 @@ export class GameEngine {
         item.x,
         item.y - 14,
         `${config.points} PTS`,
-        'NO ANNUAL LEAVE!',
-        '#fb7185',
+        "NO ANNUAL LEAVE!",
+        "#fb7185",
         1.3,
       );
     }
@@ -503,7 +493,12 @@ export class GameEngine {
     this.emitHud(now, true);
   }
 
-  private trackCombo(x: number, y: number, now: number, multiplier: number): void {
+  private trackCombo(
+    x: number,
+    y: number,
+    now: number,
+    multiplier: number,
+  ): void {
     this.recentBugSlices.push({ time: now, x, y });
     this.recentBugSlices = this.recentBugSlices.filter(
       (entry) => now - entry.time <= COMBO_WINDOW_MS,
@@ -531,7 +526,7 @@ export class GameEngine {
         Math.max(110, avgY - 48),
         `COMBO x${count}!`,
         `+${bonus} BONUS`,
-        '#fde047',
+        "#fde047",
         1.45,
       );
     }
@@ -647,17 +642,17 @@ export class GameEngine {
     }
 
     // Coffee 2x Boost golden border glow
-    if (this.phase === 'PLAYING' && now < this.boostEndTime) {
+    if (this.phase === "PLAYING" && now < this.boostEndTime) {
       this.renderBoostAura(ctx, now);
     }
 
     // Idle "SLICE TO START" target
-    if (this.phase === 'IDLE') {
+    if (this.phase === "IDLE") {
       this.renderIdleTarget(ctx, now);
     }
 
     // Countdown 3-2-1 center display
-    if (this.phase === 'COUNTDOWN') {
+    if (this.phase === "COUNTDOWN") {
       this.renderCountdown(ctx, now);
     }
 
@@ -713,7 +708,7 @@ export class GameEngine {
       this.height / 2,
       Math.max(this.width, this.height) * 0.72,
     );
-    grad.addColorStop(0, 'rgba(251, 191, 36, 0)');
+    grad.addColorStop(0, "rgba(251, 191, 36, 0)");
     grad.addColorStop(1, `rgba(251, 191, 36, ${pulse})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, this.width, this.height);
@@ -737,9 +732,9 @@ export class GameEngine {
       0,
       target.radius * 1.55 * pulse,
     );
-    halo.addColorStop(0, 'rgba(34, 211, 238, 0.38)');
-    halo.addColorStop(0.6, 'rgba(52, 211, 153, 0.14)');
-    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    halo.addColorStop(0, "rgba(34, 211, 238, 0.38)");
+    halo.addColorStop(0.6, "rgba(52, 211, 153, 0.14)");
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = halo;
     ctx.beginPath();
     ctx.arc(0, 0, target.radius * 1.55 * pulse, 0, Math.PI * 2);
@@ -751,40 +746,38 @@ export class GameEngine {
     ctx.beginPath();
     ctx.setLineDash([16, 10]);
     ctx.arc(0, 0, target.radius * 1.15, 0, Math.PI * 2);
-    ctx.strokeStyle = '#22d3ee';
+    ctx.strokeStyle = "#22d3ee";
     ctx.lineWidth = 4;
-    ctx.shadowColor = '#22d3ee';
+    ctx.shadowColor = "#22d3ee";
     ctx.shadowBlur = 18;
     ctx.stroke();
     ctx.restore();
 
-    // Dark badge core
+    // Dark badge core (synced with ITEM_CONFIG.NORMAL_BUG)
+    const startCfg = ITEM_CONFIG.NORMAL_BUG;
     ctx.beginPath();
     ctx.arc(0, 0, target.radius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillStyle = startCfg.bgColor;
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#34d399';
+    ctx.strokeStyle = startCfg.ringColor;
     ctx.stroke();
 
-    // Center bug icon
-    ctx.font = `${Math.round(target.radius * 0.92)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('🐛', 0, 2);
+    // Center bug icon (synced with ITEM_CONFIG.NORMAL_BUG)
+    this.drawItemIcon(ctx, "NORMAL_BUG", target.radius * 0.82);
 
     // "SLICE TO START" banner below target
-    ctx.font = '800 28px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = '#22d3ee';
+    ctx.font = "800 28px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = "#ffffff";
+    ctx.shadowColor = "#22d3ee";
     ctx.shadowBlur = 16;
-    ctx.fillText('SLICE TO START', 0, target.radius + 46);
+    ctx.fillText("SLICE TO START", 0, target.radius + 46);
 
-    ctx.font = '600 14px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#cbd5e1';
+    ctx.font = "600 14px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = "#cbd5e1";
     ctx.shadowBlur = 0;
     ctx.fillText(
-      'Swipe fast across the bug with your finger or mouse',
+      "Swipe fast across the bug with your finger or mouse",
       0,
       target.radius + 74,
     );
@@ -802,18 +795,18 @@ export class GameEngine {
     ctx.translate(this.width / 2, this.height / 2);
     ctx.scale(scale, scale);
 
-    ctx.font = '900 132px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#22d3ee';
-    ctx.shadowColor = '#22d3ee';
+    ctx.font = "900 132px system-ui, -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#22d3ee";
+    ctx.shadowColor = "#22d3ee";
     ctx.shadowBlur = 32;
     ctx.fillText(String(beat), 0, 0);
 
-    ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#e2e8f0';
+    ctx.font = "700 22px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = "#e2e8f0";
     ctx.shadowBlur = 8;
-    ctx.fillText('GET READY!', 0, 92);
+    ctx.fillText("GET READY!", 0, 92);
 
     ctx.restore();
   }
@@ -825,9 +818,7 @@ export class GameEngine {
   ): void {
     const config = ITEM_CONFIG[item.type];
     const pulse =
-      item.type === 'URGENT_BUG'
-        ? 1 + Math.sin(now * 0.018) * 0.08
-        : 1;
+      item.type === "URGENT_BUG" ? 1 + Math.sin(now * 0.018) * 0.08 : 1;
 
     ctx.save();
     ctx.translate(item.x, item.y);
@@ -844,7 +835,7 @@ export class GameEngine {
       item.radius * 1.45,
     );
     grad.addColorStop(0, config.glowColor);
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(0, 0, item.radius * 1.45, 0, Math.PI * 2);
@@ -853,13 +844,10 @@ export class GameEngine {
     // Circular badge backing for crisp readability over webcam video
     ctx.beginPath();
     ctx.arc(0, 0, item.radius, 0, Math.PI * 2);
-    ctx.fillStyle =
-      item.type === 'ANNUAL_LEAVE'
-        ? 'rgba(69, 10, 26, 0.85)'
-        : 'rgba(15, 23, 42, 0.78)';
+    ctx.fillStyle = config.bgColor;
     ctx.fill();
 
-    if (item.type === 'ANNUAL_LEAVE') {
+    if (item.type === "ANNUAL_LEAVE") {
       ctx.setLineDash([8, 6]);
     }
     ctx.lineWidth = 3;
@@ -870,13 +858,35 @@ export class GameEngine {
     ctx.setLineDash([]);
     ctx.shadowBlur = 0;
 
-    // Emoji icon
-    ctx.font = `${Math.round(item.radius * 1.15)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(config.emoji, 0, 3);
+    this.drawItemIcon(ctx, item.type, item.radius);
 
     ctx.restore();
+  }
+
+  private drawItemIcon(
+    ctx: CanvasRenderingContext2D,
+    type: ItemType,
+    radius: number,
+  ): void {
+    const config = ITEM_CONFIG[type];
+    const img = this.itemImages.get(type);
+
+    if (img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0) {
+      const maxSize = radius * 1.35;
+      const scale = Math.min(
+        maxSize / img.naturalWidth,
+        maxSize / img.naturalHeight,
+      );
+      const drawW = img.naturalWidth * scale;
+      const drawH = img.naturalHeight * scale;
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+      return;
+    }
+
+    ctx.font = `${Math.round(radius * 1.15)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(config.emoji, 0, 3);
   }
 
   private renderSlicedHalf(
@@ -893,7 +903,12 @@ export class GameEngine {
     // Clip to left or right half of the badge
     ctx.beginPath();
     if (half.side === -1) {
-      ctx.rect(-half.radius - 10, -half.radius - 10, half.radius + 10, half.radius * 2 + 20);
+      ctx.rect(
+        -half.radius - 10,
+        -half.radius - 10,
+        half.radius + 10,
+        half.radius * 2 + 20,
+      );
     } else {
       ctx.rect(0, -half.radius - 10, half.radius + 10, half.radius * 2 + 20);
     }
@@ -901,16 +916,13 @@ export class GameEngine {
 
     ctx.beginPath();
     ctx.arc(0, 0, half.radius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    ctx.fillStyle = config.bgColor;
     ctx.fill();
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = config.ringColor;
     ctx.stroke();
 
-    ctx.font = `${Math.round(half.radius * 1.15)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(config.emoji, 0, 3);
+    this.drawItemIcon(ctx, half.type, half.radius);
 
     ctx.restore();
   }
@@ -922,20 +934,18 @@ export class GameEngine {
     const progress = 1 - ft.life / ft.maxLife;
     const alpha = progress < 0.7 ? 1 : Math.max(0, (1 - progress) / 0.3);
     const popScale =
-      progress < 0.15
-        ? ft.scale * (0.7 + (progress / 0.15) * 0.4)
-        : ft.scale;
+      progress < 0.15 ? ft.scale * (0.7 + (progress / 0.15) * 0.4) : ft.scale;
 
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(ft.x, ft.y);
     ctx.scale(popScale, popScale);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
 
-    ctx.font = '900 30px system-ui, -apple-system, sans-serif';
+    ctx.font = "900 30px system-ui, -apple-system, sans-serif";
     ctx.lineWidth = 5;
-    ctx.strokeStyle = 'rgba(2, 6, 23, 0.9)';
+    ctx.strokeStyle = "rgba(2, 6, 23, 0.9)";
     ctx.strokeText(ft.text, 0, 0);
     ctx.fillStyle = ft.color;
     ctx.shadowColor = ft.color;
@@ -944,9 +954,9 @@ export class GameEngine {
 
     if (ft.subtext) {
       ctx.shadowBlur = 0;
-      ctx.font = '800 14px system-ui, -apple-system, sans-serif';
+      ctx.font = "800 14px system-ui, -apple-system, sans-serif";
       ctx.strokeText(ft.subtext, 0, 26);
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = "#ffffff";
       ctx.fillText(ft.subtext, 0, 26);
     }
 
@@ -958,20 +968,20 @@ export class GameEngine {
     if (!force && now - this.lastHudEmitTime < 80) return;
 
     const timeLeftMs =
-      this.phase === 'PLAYING'
+      this.phase === "PLAYING"
         ? Math.max(0, this.roundEndTime - now)
-        : this.phase === 'IDLE' || this.phase === 'COUNTDOWN'
+        : this.phase === "IDLE" || this.phase === "COUNTDOWN"
           ? this.roundDurationMs
           : 0;
 
     const boostTimeLeftMs =
-      this.phase === 'PLAYING' ? Math.max(0, this.boostEndTime - now) : 0;
+      this.phase === "PLAYING" ? Math.max(0, this.boostEndTime - now) : 0;
 
     const resultTimeLeftMs =
-      this.phase === 'RESULT' ? Math.max(0, this.resultEndTime - now) : 0;
+      this.phase === "RESULT" ? Math.max(0, this.resultEndTime - now) : 0;
 
     const countdownValue =
-      this.phase === 'COUNTDOWN'
+      this.phase === "COUNTDOWN"
         ? Math.max(1, Math.ceil((this.countdownEndTime - now) / 1000))
         : 0;
 
@@ -986,7 +996,7 @@ export class GameEngine {
       resultDurationMs: RESULT_DURATION_MS,
       bugsSliced: this.bugsSliced,
       maxCombo: this.maxCombo,
-      rewardTier: this.phase === 'RESULT' ? getRewardTier(this.score) : null,
+      rewardTier: this.phase === "RESULT" ? getRewardTier(this.score) : null,
     };
 
     const key = `${snapshot.phase}|${snapshot.score}|${Math.ceil(snapshot.timeLeftMs / 100)}|${snapshot.countdownValue}|${Math.ceil(snapshot.boostTimeLeftMs / 100)}|${Math.ceil(snapshot.resultTimeLeftMs / 100)}`;

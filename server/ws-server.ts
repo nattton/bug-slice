@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { networkInterfaces } from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { WebSocket, WebSocketServer } from 'ws';
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { networkInterfaces } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocket, WebSocketServer } from "ws";
 import {
   DEFAULT_GAME_SETTINGS,
   type BoothState,
@@ -12,15 +12,15 @@ import {
   type LeaderboardEntry,
   type QueuePlayer,
   type ServerToClientMessage,
-} from '../src/types/booth.ts';
+} from "../src/types/booth.ts";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.WS_PORT || 8080);
-const HOST = '0.0.0.0';
-const LEADERBOARD_PATH = path.join(__dirname, 'leaderboard.json');
-const SETTINGS_PATH = path.join(__dirname, 'settings.json');
+const HOST = "0.0.0.0";
+const LEADERBOARD_PATH = path.join(__dirname, "leaderboard.json");
+const SETTINGS_PATH = path.join(__dirname, "settings.json");
 const MAX_LEADERBOARD_SIZE = 10;
 
 function clamp(value: number, min: number, max: number): number {
@@ -33,17 +33,17 @@ function sanitizeSettings(
 ): GameSettings {
   return {
     sliceVelocityThreshold:
-      typeof input?.sliceVelocityThreshold === 'number' &&
+      typeof input?.sliceVelocityThreshold === "number" &&
       Number.isFinite(input.sliceVelocityThreshold)
         ? Math.round(clamp(input.sliceVelocityThreshold, 150, 1400))
         : fallback.sliceVelocityThreshold,
     gameDurationSec:
-      typeof input?.gameDurationSec === 'number' &&
+      typeof input?.gameDurationSec === "number" &&
       Number.isFinite(input.gameDurationSec)
         ? Math.round(clamp(input.gameDurationSec, 30, 45))
         : fallback.gameDurationSec,
     spawnRateMultiplier:
-      typeof input?.spawnRateMultiplier === 'number' &&
+      typeof input?.spawnRateMultiplier === "number" &&
       Number.isFinite(input.spawnRateMultiplier)
         ? Math.round(clamp(input.spawnRateMultiplier, 0.5, 2.0) * 10) / 10
         : fallback.spawnRateMultiplier,
@@ -56,7 +56,7 @@ function getLanAddresses(): string[] {
   for (const entries of Object.values(nets)) {
     if (!entries) continue;
     for (const net of entries) {
-      if (net.family === 'IPv4' && !net.internal) {
+      if (net.family === "IPv4" && !net.internal) {
         ips.push(net.address);
       }
     }
@@ -70,12 +70,12 @@ function loadSettings(fallback?: Partial<GameSettings>): GameSettings {
   }
 
   try {
-    const raw = readFileSync(SETTINGS_PATH, 'utf-8');
+    const raw = readFileSync(SETTINGS_PATH, "utf-8");
     const parsed = JSON.parse(raw) as Partial<GameSettings>;
     return sanitizeSettings(parsed);
   } catch (err) {
     console.warn(
-      '[ws-server] Could not parse settings.json, using defaults:',
+      "[ws-server] Could not parse settings.json, using defaults:",
       err,
     );
     return sanitizeSettings(fallback);
@@ -91,19 +91,19 @@ function loadState(): BoothState {
 
   if (existsSync(LEADERBOARD_PATH)) {
     try {
-      const raw = readFileSync(LEADERBOARD_PATH, 'utf-8');
+      const raw = readFileSync(LEADERBOARD_PATH, "utf-8");
       const parsed = JSON.parse(raw) as Partial<BoothState>;
       queue = Array.isArray(parsed.queue) ? parsed.queue : [];
       leaderboard = Array.isArray(parsed.leaderboard)
         ? parsed.leaderboard.slice(0, MAX_LEADERBOARD_SIZE)
         : [];
       legacySettings = parsed.settings;
-      if (typeof parsed.updatedAt === 'number') {
+      if (typeof parsed.updatedAt === "number") {
         updatedAt = parsed.updatedAt;
       }
     } catch (err) {
       console.warn(
-        '[ws-server] Could not parse leaderboard.json, starting fresh:',
+        "[ws-server] Could not parse leaderboard.json, starting fresh:",
         err,
       );
     }
@@ -126,18 +126,22 @@ function saveLeaderboard(state: BoothState): void {
       leaderboard: state.leaderboard,
       updatedAt: state.updatedAt,
     };
-    writeFileSync(LEADERBOARD_PATH, JSON.stringify(persisted, null, 2), 'utf-8');
+    writeFileSync(
+      LEADERBOARD_PATH,
+      JSON.stringify(persisted, null, 2),
+      "utf-8",
+    );
   } catch (err) {
-    console.error('[ws-server] Failed to write leaderboard.json:', err);
+    console.error("[ws-server] Failed to write leaderboard.json:", err);
   }
 }
 
 function saveSettings(settings: GameSettings): void {
   try {
     mkdirSync(path.dirname(SETTINGS_PATH), { recursive: true });
-    writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2), 'utf-8');
+    writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2), "utf-8");
   } catch (err) {
-    console.error('[ws-server] Failed to write settings.json:', err);
+    console.error("[ws-server] Failed to write settings.json:", err);
   }
 }
 
@@ -162,27 +166,29 @@ function broadcast(message: ServerToClientMessage): void {
   }
 }
 
-function commitAndBroadcast(target: 'leaderboard' | 'settings' | 'both' = 'leaderboard'): void {
+function commitAndBroadcast(
+  target: "leaderboard" | "settings" | "both" = "leaderboard",
+): void {
   state.lanIps = getLanAddresses();
   state.updatedAt = Date.now();
-  if (target === 'leaderboard' || target === 'both') {
+  if (target === "leaderboard" || target === "both") {
     saveLeaderboard(state);
   }
-  if (target === 'settings' || target === 'both') {
+  if (target === "settings" || target === "both") {
     saveSettings(state.settings);
   }
-  broadcast({ type: 'STATE_SYNC', payload: state });
+  broadcast({ type: "STATE_SYNC", payload: state });
 }
 
 function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
   switch (msg.type) {
-    case 'STATE_SYNC': {
+    case "STATE_SYNC": {
       state.lanIps = getLanAddresses();
-      send(ws, { type: 'STATE_SYNC', payload: state });
+      send(ws, { type: "STATE_SYNC", payload: state });
       return;
     }
 
-    case 'QUEUE_ADD': {
+    case "QUEUE_ADD": {
       const nickname = msg.payload?.nickname?.trim().slice(0, 28);
       if (!nickname) return;
 
@@ -197,7 +203,7 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
       return;
     }
 
-    case 'QUEUE_REMOVE': {
+    case "QUEUE_REMOVE": {
       const targetId = msg.payload?.id;
       if (!targetId) return;
       const before = state.queue.length;
@@ -209,20 +215,22 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
       return;
     }
 
-    case 'QUEUE_NEXT': {
+    case "QUEUE_NEXT": {
       if (state.queue.length > 0) {
         const removed = state.queue.shift();
-        console.log(`[ws-server] QUEUE_NEXT: advanced past ${removed?.nickname}`);
+        console.log(
+          `[ws-server] QUEUE_NEXT: advanced past ${removed?.nickname}`,
+        );
         commitAndBroadcast();
       }
       return;
     }
 
-    case 'SCORE_SUBMIT': {
+    case "SCORE_SUBMIT": {
       const p = msg.payload;
-      if (!p || typeof p.score !== 'number') return;
+      if (!p || typeof p.score !== "number") return;
 
-      const nickname = p.nickname?.trim().slice(0, 28) || 'Guest';
+      const nickname = p.nickname?.trim().slice(0, 28) || "Guest";
 
       const entry: LeaderboardEntry = {
         id: randomUUID(),
@@ -230,7 +238,7 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
         score: Math.max(0, Math.round(p.score)),
         bugsSliced: Math.max(0, Math.round(p.bugsSliced ?? 0)),
         maxCombo: Math.max(0, Math.round(p.maxCombo ?? 0)),
-        tier: p.tier || 'Nice Try!',
+        tier: p.tier || "Nice Try!",
         timestamp: Date.now(),
       };
 
@@ -249,12 +257,14 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
         }
       }
 
-      console.log(`[ws-server] SCORE_SUBMIT: ${entry.nickname} -> ${entry.score} pts`);
+      console.log(
+        `[ws-server] SCORE_SUBMIT: ${entry.nickname} -> ${entry.score} pts`,
+      );
       commitAndBroadcast();
       return;
     }
 
-    case 'LEADERBOARD_DELETE': {
+    case "LEADERBOARD_DELETE": {
       const targetId = msg.payload?.id;
       if (!targetId) return;
       const before = state.leaderboard.length;
@@ -266,43 +276,43 @@ function handleMessage(ws: WebSocket, msg: ClientToServerMessage): void {
       return;
     }
 
-    case 'LEADERBOARD_CLEAR': {
+    case "LEADERBOARD_CLEAR": {
       state.leaderboard = [];
-      console.log('[ws-server] LEADERBOARD_CLEAR');
+      console.log("[ws-server] LEADERBOARD_CLEAR");
       commitAndBroadcast();
       return;
     }
 
-    case 'SETTINGS_UPDATE': {
+    case "SETTINGS_UPDATE": {
       state.settings = sanitizeSettings(msg.payload, state.settings);
-      console.log('[ws-server] SETTINGS_UPDATE:', state.settings);
-      commitAndBroadcast('settings');
+      console.log("[ws-server] SETTINGS_UPDATE:", state.settings);
+      commitAndBroadcast("settings");
       return;
     }
 
-    case 'FORCE_RESET': {
+    case "FORCE_RESET": {
       if (msg.payload?.clearQueue) {
         state.queue = [];
       }
       if (msg.payload?.clearLeaderboard) {
         state.leaderboard = [];
       }
-      console.log('[ws-server] FORCE_RESET triggered');
-      broadcast({ type: 'FORCE_RESET', payload: { timestamp: Date.now() } });
+      console.log("[ws-server] FORCE_RESET triggered");
+      broadcast({ type: "FORCE_RESET", payload: { timestamp: Date.now() } });
       commitAndBroadcast();
       return;
     }
   }
 }
 
-wss.on('connection', (ws) => {
+wss.on("connection", (ws) => {
   state.lanIps = getLanAddresses();
-  send(ws, { type: 'STATE_SYNC', payload: state });
+  send(ws, { type: "STATE_SYNC", payload: state });
 
-  ws.on('message', (raw) => {
+  ws.on("message", (raw) => {
     try {
       const parsed = JSON.parse(raw.toString()) as ClientToServerMessage;
-      if (parsed && typeof parsed.type === 'string') {
+      if (parsed && typeof parsed.type === "string") {
         handleMessage(ws, parsed);
       }
     } catch {
@@ -311,7 +321,7 @@ wss.on('connection', (ws) => {
   });
 });
 
-wss.on('listening', () => {
+wss.on("listening", () => {
   console.log(`[ws-server] Listening on ws://localhost:${PORT}`);
   const lanIps = getLanAddresses();
   for (const ip of lanIps) {

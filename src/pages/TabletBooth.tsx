@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from "react";
 import {
   CheckCircle2,
   Crown,
@@ -11,27 +11,28 @@ import {
   Wifi,
   WifiOff,
   X,
-} from 'lucide-react';
-import { useBoothSync } from '../hooks/useBoothSync';
+} from "lucide-react";
+import { ItemIcon } from "../components/ItemIcon";
+import { useBoothSync } from "../hooks/useBoothSync";
 
 const MEDAL_STYLES: Record<
   number,
   { badge: string; row: string; emoji: string }
 > = {
   0: {
-    badge: 'bg-amber-400/20 text-amber-300 border-amber-400/60',
-    row: 'border-amber-400/40 bg-amber-500/10',
-    emoji: '🥇',
+    badge: "bg-amber-400/20 text-amber-300 border-amber-400/60",
+    row: "border-amber-400/40 bg-amber-500/10",
+    emoji: "🥇",
   },
   1: {
-    badge: 'bg-slate-300/20 text-slate-200 border-slate-300/50',
-    row: 'border-slate-400/35 bg-slate-400/10',
-    emoji: '🥈',
+    badge: "bg-slate-300/20 text-slate-200 border-slate-300/50",
+    row: "border-slate-400/35 bg-slate-400/10",
+    emoji: "🥈",
   },
   2: {
-    badge: 'bg-orange-400/20 text-orange-300 border-orange-400/50',
-    row: 'border-orange-400/35 bg-orange-500/10',
-    emoji: '🥉',
+    badge: "bg-orange-400/20 text-orange-300 border-orange-400/50",
+    row: "border-orange-400/35 bg-orange-500/10",
+    emoji: "🥉",
   },
 };
 
@@ -47,7 +48,7 @@ export function TabletBooth() {
     forceReset,
   } = useBoothSync();
 
-  const [nickname, setNickname] = useState('');
+  const [nickname, setNickname] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -64,10 +65,10 @@ export function TabletBooth() {
 
     const sent = addToQueue(trimmedName);
     if (sent) {
-      setNickname('');
+      setNickname("");
       showToast(`${trimmedName} joined the queue!`);
     } else {
-      showToast('Server offline — reconnecting...');
+      showToast("Server offline — reconnecting...");
     }
   };
 
@@ -77,8 +78,12 @@ export function TabletBooth() {
         {/* Header Bar */}
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-800 bg-slate-900/90 px-6 py-4 shadow-xl">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/15 text-2xl ring-1 ring-cyan-400/40">
-              🐛
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-cyan-500/15 ring-1 ring-cyan-400/40">
+              <ItemIcon
+                type="NORMAL_BUG"
+                imgClassName="h-7 w-7"
+                emojiClassName="text-2xl"
+              />
             </div>
             <div>
               <h1 className="text-xl font-black tracking-tight text-white sm:text-2xl">
@@ -94,8 +99,8 @@ export function TabletBooth() {
             <div
               className={`flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-bold ${
                 isConnected
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-amber-500/40 bg-amber-500/15 text-amber-300'
+                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                  : "border-amber-500/40 bg-amber-500/15 text-amber-300"
               }`}
             >
               {isConnected ? (
@@ -104,11 +109,11 @@ export function TabletBooth() {
                 <WifiOff className="h-4 w-4 animate-pulse" />
               )}
               <span>
-                {connectionStatus === 'connected'
-                  ? 'Live Sync'
-                  : connectionStatus === 'connecting'
-                    ? 'Connecting...'
-                    : 'Offline (Retrying)'}
+                {connectionStatus === "connected"
+                  ? "Live Sync"
+                  : connectionStatus === "connecting"
+                    ? "Connecting..."
+                    : "Offline (Retrying)"}
               </span>
             </div>
 
@@ -117,7 +122,7 @@ export function TabletBooth() {
               disabled={!isConnected || queue.length === 0}
               onClick={() => {
                 nextInQueue();
-                showToast('Advanced to next player');
+                showToast("Advanced to next player");
               }}
               className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-bold text-slate-200 transition hover:border-cyan-400/60 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -130,7 +135,7 @@ export function TabletBooth() {
               disabled={!isConnected}
               onClick={() => {
                 forceReset();
-                showToast('Sent Force Reset to Game Screen');
+                showToast("Sent Force Reset to Game Screen");
               }}
               className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-300 transition hover:bg-rose-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -178,16 +183,16 @@ export function TabletBooth() {
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
                     placeholder="e.g. Alex, NinjaDev..."
-                    className="min-h-14 w-full select-text rounded-2xl border border-slate-700 bg-slate-950 px-4 text-lg font-semibold text-white placeholder-slate-500 outline-none transition focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/25"
+                    className="min-h-14 w-full rounded-2xl border border-slate-700 bg-slate-950 px-4 text-lg font-semibold text-white placeholder-slate-500 transition outline-none select-text focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/25"
                   />
                 </div>
 
                 {!isConnected && (
                   <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300">
-                    WebSocket server is offline. Run{' '}
+                    WebSocket server is offline. Run{" "}
                     <code className="font-mono text-amber-200">
                       npm run dev:all
-                    </code>{' '}
+                    </code>{" "}
                     to enable queue submission.
                   </p>
                 )}
@@ -236,20 +241,20 @@ export function TabletBooth() {
                         key={player.id}
                         className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 transition ${
                           isCurrent
-                            ? 'border-cyan-400/60 bg-cyan-500/15 shadow-lg shadow-cyan-500/10'
+                            ? "border-cyan-400/60 bg-cyan-500/15 shadow-lg shadow-cyan-500/10"
                             : isUpNext
-                              ? 'border-amber-400/40 bg-amber-500/10'
-                              : 'border-slate-800 bg-slate-950/60'
+                              ? "border-amber-400/40 bg-amber-500/10"
+                              : "border-slate-800 bg-slate-950/60"
                         }`}
                       >
                         <div className="flex items-center gap-3.5">
                           <span
                             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-mono text-sm font-black ${
                               isCurrent
-                                ? 'bg-cyan-400 text-slate-950'
+                                ? "bg-cyan-400 text-slate-950"
                                 : isUpNext
-                                  ? 'bg-amber-400/20 text-amber-300'
-                                  : 'bg-slate-800 text-slate-400'
+                                  ? "bg-amber-400/20 text-amber-300"
+                                  : "bg-slate-800 text-slate-400"
                             }`}
                           >
                             #{index + 1}
@@ -321,9 +326,7 @@ export function TabletBooth() {
                     <li
                       key={entry.id}
                       className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3.5 ${
-                        medal
-                          ? medal.row
-                          : 'border-slate-800 bg-slate-950/60'
+                        medal ? medal.row : "border-slate-800 bg-slate-950/60"
                       }`}
                     >
                       <div className="flex items-center gap-3.5">

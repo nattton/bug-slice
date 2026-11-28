@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
-import { useGameStore, type InputMode } from '../store/useGameStore';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
+import { useGameStore, type InputMode } from "../store/useGameStore";
 
 export interface TrackedFinger {
   /** Hand index (0 or 1) */
@@ -10,7 +16,7 @@ export interface TrackedFinger {
   /** Screen Y coordinate in CSS pixels */
   y: number;
   /** Hand label from MediaPipe or 'Mouse' in dev fallback mode */
-  label: 'Left' | 'Right' | 'Mouse';
+  label: "Left" | "Right" | "Mouse";
   /** Detection confidence score (0..1) */
   score: number;
 }
@@ -37,8 +43,8 @@ export interface UseHandTrackingResult {
 }
 
 const INDEX_FINGER_TIP_LANDMARK = 8;
-const WASM_BASE_PATH = '/mediapipe/wasm';
-const MODEL_ASSET_PATH = '/mediapipe/hand_landmarker.task';
+const WASM_BASE_PATH = "/mediapipe/wasm";
+const MODEL_ASSET_PATH = "/mediapipe/hand_landmarker.task";
 
 /**
  * Module-level singleton promise so React 19 StrictMode double-mounts and
@@ -55,9 +61,9 @@ async function getOfflineHandLandmarker(): Promise<HandLandmarker> {
         return await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: MODEL_ASSET_PATH,
-            delegate: 'GPU',
+            delegate: "GPU",
           },
-          runningMode: 'VIDEO',
+          runningMode: "VIDEO",
           numHands: 2,
           minHandDetectionConfidence: 0.5,
           minHandPresenceConfidence: 0.5,
@@ -68,9 +74,9 @@ async function getOfflineHandLandmarker(): Promise<HandLandmarker> {
         return await HandLandmarker.createFromOptions(vision, {
           baseOptions: {
             modelAssetPath: MODEL_ASSET_PATH,
-            delegate: 'CPU',
+            delegate: "CPU",
           },
-          runningMode: 'VIDEO',
+          runningMode: "VIDEO",
           numHands: 2,
           minHandDetectionConfidence: 0.5,
           minHandPresenceConfidence: 0.5,
@@ -91,18 +97,18 @@ async function openCameraStream(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
     if (!window.isSecureContext) {
       throw new Error(
-        `Camera access requires a secure context. Open http://localhost:${window.location.port || '5173'}/game on the host MacBook (browsers block webcams on non-HTTPS LAN IPs), or press M for Mouse Mode.`,
+        `Camera access requires a secure context. Open http://localhost:${window.location.port || "5173"}/game on the host MacBook (browsers block webcams on non-HTTPS LAN IPs), or press M for Mouse Mode.`,
       );
     }
     throw new Error(
-      'Webcam API (getUserMedia) is unavailable in this browser. Press M for Mouse Fallback Mode.',
+      "Webcam API (getUserMedia) is unavailable in this browser. Press M for Mouse Fallback Mode.",
     );
   }
 
   try {
     return await navigator.mediaDevices.getUserMedia({
       video: {
-        facingMode: 'user',
+        facingMode: "user",
         width: { ideal: 1280 },
         height: { ideal: 720 },
       },
@@ -112,9 +118,9 @@ async function openCameraStream(): Promise<MediaStream> {
     // Retry with unconstrained default camera if preferred constraints aren't supported
     if (
       err instanceof DOMException &&
-      (err.name === 'OverconstrainedError' ||
-        err.name === 'ConstraintNotSatisfiedError' ||
-        err.name === 'NotReadableError')
+      (err.name === "OverconstrainedError" ||
+        err.name === "ConstraintNotSatisfiedError" ||
+        err.name === "NotReadableError")
     ) {
       return await navigator.mediaDevices.getUserMedia({
         video: true,
@@ -127,19 +133,22 @@ async function openCameraStream(): Promise<MediaStream> {
 
 function formatWebcamError(err: unknown): string {
   if (err instanceof DOMException) {
-    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-      return 'Camera permission was denied. Allow camera access in your browser / macOS System Settings and click Retry, or press M for Mouse Mode.';
+    if (
+      err.name === "NotAllowedError" ||
+      err.name === "PermissionDeniedError"
+    ) {
+      return "Camera permission was denied. Allow camera access in your browser / macOS System Settings and click Retry, or press M for Mouse Mode.";
     }
-    if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-      return 'No webcam detected on this device. Connect a camera and click Retry, or press M for Mouse Mode.';
+    if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+      return "No webcam detected on this device. Connect a camera and click Retry, or press M for Mouse Mode.";
     }
-    if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
-      return 'Camera is currently in use by another app (e.g. Zoom/Meet/Photo Booth). Close it and click Retry, or press M for Mouse Mode.';
+    if (err.name === "NotReadableError" || err.name === "TrackStartError") {
+      return "Camera is currently in use by another app (e.g. Zoom/Meet/Photo Booth). Close it and click Retry, or press M for Mouse Mode.";
     }
   }
   return err instanceof Error
     ? err.message
-    : 'Unable to initialize webcam hand tracking.';
+    : "Unable to initialize webcam hand tracking.";
 }
 
 /**
@@ -197,25 +206,25 @@ export function useHandTracking(
       const target = event.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
           target.isContentEditable)
       ) {
         return;
       }
 
-      if (event.key === 'm' || event.key === 'M') {
+      if (event.key === "m" || event.key === "M") {
         toggleInputMode();
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [toggleInputMode]);
 
   // Dev Fallback: Mouse-tracking mode
   useEffect(() => {
-    if (inputMode !== 'mouse') return;
+    if (inputMode !== "mouse") return;
 
     setError(null);
     setIsLoading(false);
@@ -227,7 +236,7 @@ export function useHandTracking(
         id: 0,
         x: event.clientX,
         y: event.clientY,
-        label: 'Mouse',
+        label: "Mouse",
         score: 1,
       };
       handsRef.current = [point];
@@ -239,12 +248,12 @@ export function useHandTracking(
       setHands([]);
     };
 
-    window.addEventListener('pointermove', handlePointerMove);
-    document.addEventListener('mouseleave', handlePointerLeave);
+    window.addEventListener("pointermove", handlePointerMove);
+    document.addEventListener("mouseleave", handlePointerLeave);
 
     return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      document.removeEventListener('mouseleave', handlePointerLeave);
+      window.removeEventListener("pointermove", handlePointerMove);
+      document.removeEventListener("mouseleave", handlePointerLeave);
       handsRef.current = [];
       setHands([]);
     };
@@ -252,7 +261,7 @@ export function useHandTracking(
 
   // Webcam + Offline MediaPipe HandLandmarker mode
   useEffect(() => {
-    if (inputMode !== 'webcam') return;
+    if (inputMode !== "webcam") return;
 
     let isCancelled = false;
     let animationFrameId = 0;
@@ -309,10 +318,10 @@ export function useHandTracking(
             return;
           }
           const onLoaded = () => {
-            video.removeEventListener('loadedmetadata', onLoaded);
+            video.removeEventListener("loadedmetadata", onLoaded);
             resolve();
           };
-          video.addEventListener('loadedmetadata', onLoaded, { once: true });
+          video.addEventListener("loadedmetadata", onLoaded, { once: true });
         });
 
         if (isCancelled) {
@@ -375,8 +384,8 @@ export function useHandTracking(
 
                 const handednessEntry = results.handednesses?.[i]?.[0];
                 const rawCategory = handednessEntry?.categoryName;
-                const label: 'Left' | 'Right' =
-                  rawCategory === 'Left' ? 'Left' : 'Right';
+                const label: "Left" | "Right" =
+                  rawCategory === "Left" ? "Left" : "Right";
 
                 nextHands.push({
                   id: i,
