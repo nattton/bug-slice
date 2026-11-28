@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { RoundSummary } from '../engine/types';
+import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../types/booth';
 
 export type InputMode = 'webcam' | 'mouse';
 
@@ -9,14 +10,18 @@ interface GameStoreState {
   isMuted: boolean;
   highScore: number;
   highScores: RoundSummary[];
+  settings: GameSettings;
   setInputMode: (mode: InputMode) => void;
   toggleInputMode: () => void;
   toggleMute: () => void;
+  updateSettings: (partial: Partial<GameSettings>) => void;
+  resetSettings: () => void;
   recordRound: (summary: RoundSummary) => boolean;
+  deleteLocalHighScore: (timestamp: number) => void;
   clearHighScores: () => void;
 }
 
-const MAX_LEADERBOARD_ENTRIES = 5;
+const MAX_LEADERBOARD_ENTRIES = 10;
 
 export const useGameStore = create<GameStoreState>()(
   persist(
@@ -25,12 +30,21 @@ export const useGameStore = create<GameStoreState>()(
       isMuted: false,
       highScore: 0,
       highScores: [],
+      settings: { ...DEFAULT_GAME_SETTINGS },
       setInputMode: (mode) => set({ inputMode: mode }),
       toggleInputMode: () =>
         set((state) => ({
           inputMode: state.inputMode === 'webcam' ? 'mouse' : 'webcam',
         })),
       toggleMute: () => set((state) => ({ isMuted: !state.isMuted })),
+      updateSettings: (partial) =>
+        set((state) => ({
+          settings: {
+            ...state.settings,
+            ...partial,
+          },
+        })),
+      resetSettings: () => set({ settings: { ...DEFAULT_GAME_SETTINGS } }),
       recordRound: (summary) => {
         const prevHigh = get().highScore;
         const isNewHigh = summary.score > prevHigh;
@@ -45,6 +59,17 @@ export const useGameStore = create<GameStoreState>()(
         });
         return isNewHigh;
       },
+      deleteLocalHighScore: (timestamp) =>
+        set((state) => {
+          const nextList = state.highScores.filter(
+            (item) => item.timestamp !== timestamp,
+          );
+          const nextHigh = nextList[0]?.score ?? 0;
+          return {
+            highScores: nextList,
+            highScore: nextHigh,
+          };
+        }),
       clearHighScores: () => set({ highScore: 0, highScores: [] }),
     }),
     {
@@ -53,6 +78,7 @@ export const useGameStore = create<GameStoreState>()(
         isMuted: state.isMuted,
         highScore: state.highScore,
         highScores: state.highScores,
+        settings: state.settings,
       }),
     },
   ),

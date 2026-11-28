@@ -62,7 +62,7 @@ export function lineCircleIntersects(
 
 export class BladeTrail {
   private readonly maxPoints: number;
-  private readonly sliceVelocityThreshold: number;
+  private sliceVelocityThreshold: number;
   private readonly maxPointAgeMs: number;
   private readonly maxJumpDistancePx: number;
 
@@ -77,6 +77,35 @@ export class BladeTrail {
 
   public getVelocityThreshold(): number {
     return this.sliceVelocityThreshold;
+  }
+
+  public setVelocityThreshold(threshold: number): void {
+    this.sliceVelocityThreshold = Math.max(100, Math.min(2000, threshold));
+  }
+
+  /**
+   * Returns latest velocity (px/s) per active hand for calibration Debug HUD.
+   */
+  public getHandVelocities(): Array<{
+    handId: number;
+    velocity: number;
+    isSlicing: boolean;
+  }> {
+    const result: Array<{
+      handId: number;
+      velocity: number;
+      isSlicing: boolean;
+    }> = [];
+    for (const [handId, points] of this.trails.entries()) {
+      const latest = points[points.length - 1];
+      if (!latest) continue;
+      result.push({
+        handId,
+        velocity: latest.velocity,
+        isSlicing: latest.velocity >= this.sliceVelocityThreshold,
+      });
+    }
+    return result.sort((a, b) => a.handId - b.handId);
   }
 
   public clear(): void {

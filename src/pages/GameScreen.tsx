@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   AlertTriangle,
   Camera,
   Coffee,
@@ -38,6 +39,26 @@ const INITIAL_HUD: GameHudSnapshot = {
   rewardTier: null,
 };
 
+interface DebugTelemetry {
+  fps: number;
+  inferenceMs: number;
+  sliceVelocityThreshold: number;
+  activeItems: number;
+  handVelocities: Array<{
+    handId: number;
+    velocity: number;
+    isSlicing: boolean;
+  }>;
+}
+
+const INITIAL_DEBUG: DebugTelemetry = {
+  fps: 60,
+  inferenceMs: 0,
+  sliceVelocityThreshold: 480,
+  activeItems: 0,
+  handVelocities: [],
+};
+
 export function GameScreen() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -51,16 +72,28 @@ export function GameScreen() {
 
   const [hud, setHud] = useState<GameHudSnapshot>(INITIAL_HUD);
   const [isNewRecord, setIsNewRecord] = useState(false);
+  const [showDebugHud, setShowDebugHud] = useState(false);
+  const [debugTelemetry, setDebugTelemetry] =
+    useState<DebugTelemetry>(INITIAL_DEBUG);
+
+  const showDebugHudRef = useRef(showDebugHud);
+  showDebugHudRef.current = showDebugHud;
 
   const handleForceReset = useCallback(() => {
     engineRef.current?.resetToIdle();
   }, []);
 
-  const { isConnected, currentPlayer, leaderboard, submitScore } = useBoothSync(
-    {
-      onForceReset: handleForceReset,
-    },
-  );
+  const {
+    connectionStatus,
+    isConnected,
+    wsUrl,
+    currentPlayer,
+    leaderboard,
+    settings,
+    submitScore,
+  } = useBoothSync({
+    onForceReset: handleForceReset,
+  });
 
   // Keep refs to sync state so the long-lived GameEngine callbacks always see fresh values
   const isConnectedRef = useRef(isConnected);
@@ -88,6 +121,7 @@ export function GameScreen() {
   const {
     hands,
     handsRef,
+    inferenceTimeMsRef,
     inputMode,
     toggleInputMode,
     isLoading,
@@ -99,6 +133,34 @@ export function GameScreen() {
   useEffect(() => {
     soundRef.current?.setMuted(isMuted);
   }, [isMuted]);
+
+  // Apply live calibration settings to GameEngine whenever they change
+  useEffect(() => {
+    engineRef.current?.applySettings(settings);
+  }, [settings]);
+
+  // Global 'D' key shortcut to toggle Calibration Debug HUD
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (event.key === 'd' || event.key === 'D') {
+        setShowDebugHud((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   // Unlock Web Audio API on first user gesture
   useEffect(() => {
@@ -132,7 +194,6 @@ export function GameScreen() {
 
     const engine = new GameEngine(sound, {
       onHudUpdate: (snapshot) => {
-        // Lock in the active player when transitioning from IDLE into COUNTDOWN
         if (prevPhase === 'IDLE' && snapshot.phase === 'COUNTDOWN') {
           const queued = isConnectedRef.current
             ? currentPlayerRef.current
@@ -175,7 +236,6 @@ export function GameScreen() {
           department: roundPlayer.department,
         });
 
-        // Submit to LAN WebSocket server and auto-advance queue if connected
         if (isConnectedRef.current) {
           submitScoreRef.current({
             playerId: roundPlayer.id,
@@ -190,6 +250,8 @@ export function GameScreen() {
         }
       },
     });
+
+    engine.applySettings(useGameStore.getState().settings);
     engineRef.current = engine;
 
     const resizeCanvas = () => {
@@ -209,13 +271,36 @@ export function GameScreen() {
 
     let frameId = 0;
     let lastTime = performance.now();
+    let fpsFrames = 0;
+    let fpsWindowStart = lastTime;
+    let currentFps = 60;
+    let lastDebugEmit = 0;
 
     const loop = (now: number) => {
       const dtSec = Math.max(0.001, (now - lastTime) / 1000);
       lastTime = now;
 
+      fpsFrames += 1;
+      if (now - fpsWindowStart >= 500) {
+        currentFps = Math.round((fpsFrames * 1000) / (now - fpsWindowStart));
+        fpsFrames = 0;
+        fpsWindowStart = now;
+      }
+
       engine.update(dtSec, now, handsRef.current ?? []);
       engine.render(ctx, now);
+
+      if (showDebugHudRef.current && now - lastDebugEmit >= 100) {
+        lastDebugEmit = now;
+        const metrics = engine.getDebugMetrics();
+        setDebugTelemetry({
+          fps: currentFps,
+          inferenceMs: inferenceTimeMsRef.current ?? 0,
+          sliceVelocityThreshold: metrics.sliceVelocityThreshold,
+          activeItems: metrics.activeItems,
+          handVelocities: metrics.handVelocities,
+        });
+      }
 
       frameId = window.requestAnimationFrame(loop);
     };
@@ -229,7 +314,7 @@ export function GameScreen() {
       soundRef.current = null;
       engineRef.current = null;
     };
-  }, [handsRef, recordRound]);
+  }, [handsRef, inferenceTimeMsRef, recordRound]);
 
   const syncedBest = leaderboard[0]?.score ?? 0;
   const displayBest = Math.max(localHighScore, syncedBest);
@@ -319,6 +404,21 @@ export function GameScreen() {
 
         <button
           type="button"
+          onClick={() => setShowDebugHud((prev) => !prev)}
+          className={`cursor-pointer rounded-full border px-3 py-2 text-xs font-medium transition backdrop-blur-md ${
+            showDebugHud
+              ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
+              : 'border-slate-700/80 bg-slate-900/80 text-slate-300 hover:border-cyan-400/60 hover:text-white'
+          }`}
+        >
+          <kbd className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-cyan-300">
+            D
+          </kbd>{' '}
+          Debug
+        </button>
+
+        <button
+          type="button"
           onClick={toggleMute}
           aria-label={isMuted ? 'Unmute sound effects' : 'Mute sound effects'}
           className="cursor-pointer rounded-full border border-slate-700/80 bg-slate-900/80 p-2 text-slate-300 transition hover:border-cyan-400/60 hover:text-white backdrop-blur-md"
@@ -366,11 +466,138 @@ export function GameScreen() {
         </div>
       </div>
 
+      {/* Calibration Debug HUD (toggled with 'D' key) */}
+      {showDebugHud && (
+        <aside className="pointer-events-none absolute top-16 left-4 z-20 w-76 rounded-2xl border border-cyan-500/40 bg-slate-950/88 p-4 font-mono text-xs text-slate-200 shadow-2xl backdrop-blur-md">
+          <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2">
+            <span className="flex items-center gap-1.5 font-bold text-cyan-300">
+              <Activity className="h-4 w-4" /> CALIBRATION DEBUG
+            </span>
+            <span className="text-[10px] text-slate-400">Key: D</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-lg bg-slate-900/90 px-2.5 py-2">
+              <p className="text-[10px] text-slate-400">FPS</p>
+              <p
+                className={`text-base font-black ${
+                  debugTelemetry.fps >= 50
+                    ? 'text-emerald-300'
+                    : debugTelemetry.fps >= 30
+                      ? 'text-amber-300'
+                      : 'text-rose-400'
+                }`}
+              >
+                {debugTelemetry.fps}
+              </p>
+            </div>
+            <div className="rounded-lg bg-slate-900/90 px-2.5 py-2">
+              <p className="text-[10px] text-slate-400">MediaPipe Infer</p>
+              <p className="text-base font-black text-cyan-300">
+                {inputMode === 'webcam'
+                  ? `${debugTelemetry.inferenceMs.toFixed(1)} ms`
+                  : 'Mouse'}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-2.5 space-y-1 rounded-lg bg-slate-900/90 px-2.5 py-2 text-[11px]">
+            <div className="flex justify-between">
+              <span className="text-slate-400">WebSocket</span>
+              <span
+                className={
+                  connectionStatus === 'connected'
+                    ? 'font-bold text-emerald-300'
+                    : connectionStatus === 'connecting'
+                      ? 'font-bold text-amber-300'
+                      : 'font-bold text-rose-400'
+                }
+              >
+                {connectionStatus.toUpperCase()}
+              </span>
+            </div>
+            <div className="truncate text-[10px] text-slate-500">{wsUrl}</div>
+            <div className="flex justify-between pt-1">
+              <span className="text-slate-400">Slice Threshold</span>
+              <span className="text-cyan-300">
+                {debugTelemetry.sliceVelocityThreshold} px/s
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-400">Round / Spawn</span>
+              <span className="text-slate-200">
+                {settings.gameDurationSec}s •{' '}
+                {settings.spawnRateMultiplier.toFixed(1)}x
+              </span>
+            </div>
+          </div>
+
+          {/* Live per-hand velocity bars */}
+          <div className="mt-2.5 space-y-2 rounded-lg bg-slate-900/90 px-2.5 py-2">
+            <p className="text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+              Hand Velocity (px/s)
+            </p>
+            {debugTelemetry.handVelocities.length === 0 ? (
+              <p className="text-[11px] text-slate-500">No hands tracked</p>
+            ) : (
+              debugTelemetry.handVelocities.map((h) => {
+                const maxScale = Math.max(
+                  1200,
+                  debugTelemetry.sliceVelocityThreshold * 1.5,
+                );
+                const pct = Math.min(100, (h.velocity / maxScale) * 100);
+                const threshPct = Math.min(
+                  100,
+                  (debugTelemetry.sliceVelocityThreshold / maxScale) * 100,
+                );
+                return (
+                  <div key={h.handId} className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span
+                        className={
+                          h.handId === 0 ? 'text-cyan-300' : 'text-pink-300'
+                        }
+                      >
+                        Hand #{h.handId + 1}
+                      </span>
+                      <span
+                        className={
+                          h.isSlicing
+                            ? 'font-bold text-emerald-300'
+                            : 'text-slate-300'
+                        }
+                      >
+                        {Math.round(h.velocity)} px/s{' '}
+                        {h.isSlicing ? '⚡SLICE' : ''}
+                      </span>
+                    </div>
+                    <div className="relative h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                      <div
+                        className={`h-full rounded-full transition-[width] duration-75 ${
+                          h.isSlicing ? 'bg-emerald-400' : 'bg-cyan-500/70'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                      <div
+                        className="absolute top-0 bottom-0 w-0.5 bg-amber-300"
+                        style={{ left: `${threshPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </aside>
+      )}
+
       {/* Top-center Current Player Banner during IDLE */}
       {hud.phase === 'IDLE' && (
         <div className="pointer-events-none absolute top-16 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1 rounded-2xl border border-cyan-400/35 bg-slate-900/85 px-6 py-3 text-center shadow-2xl backdrop-blur-md">
           <span className="text-[10px] font-extrabold tracking-widest text-cyan-400 uppercase">
-            {isConnected && currentPlayer ? 'Up Next at the Booth' : 'Ready to Play'}
+            {isConnected && currentPlayer
+              ? 'Up Next at the Booth'
+              : 'Ready to Play'}
           </span>
           <div className="flex items-baseline gap-2.5">
             <span className="text-2xl font-black text-white">
@@ -383,7 +610,7 @@ export function GameScreen() {
         </div>
       )}
 
-      {/* Top-center Live Gameplay HUD (Score, 35s Timer, 2x Coffee Boost bar) */}
+      {/* Top-center Live Gameplay HUD (Score, Timer, 2x Coffee Boost bar) */}
       {(hud.phase === 'PLAYING' || hud.phase === 'COUNTDOWN') && (
         <div className="pointer-events-none absolute top-4 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
           <div className="flex items-center gap-6 rounded-2xl border border-slate-700/80 bg-slate-900/85 px-6 py-2.5 shadow-2xl backdrop-blur-md">

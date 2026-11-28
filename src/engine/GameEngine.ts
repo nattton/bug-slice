@@ -1,4 +1,5 @@
 import type { TrackedFinger } from '../hooks/useHandTracking';
+import { DEFAULT_GAME_SETTINGS, type GameSettings } from '../types/booth';
 import { BladeTrail, lineCircleIntersects } from './BladeTrail';
 import { SoundManager } from './SoundManager';
 import {
@@ -58,7 +59,6 @@ const ITEM_CONFIG: Record<ItemType, ItemVisualConfig> = {
   },
 };
 
-const ROUND_DURATION_MS = 35_000;
 const COUNTDOWN_DURATION_MS = 3_000;
 const BOOST_DURATION_MS = 5_000;
 const RESULT_DURATION_MS = 8_000;
@@ -78,6 +78,10 @@ export class GameEngine {
   private phase: GameState = 'IDLE';
   private width = 1280;
   private height = 720;
+
+  // Live-tunable calibration settings
+  private roundDurationMs = DEFAULT_GAME_SETTINGS.gameDurationSec * 1000;
+  private spawnRateMultiplier = DEFAULT_GAME_SETTINGS.spawnRateMultiplier;
 
   private score = 0;
   private bugsSliced = 0;
@@ -128,6 +132,27 @@ export class GameEngine {
     return this.phase;
   }
 
+  public applySettings(settings: GameSettings): void {
+    this.bladeTrail.setVelocityThreshold(settings.sliceVelocityThreshold);
+    this.roundDurationMs = Math.max(30, Math.min(45, settings.gameDurationSec)) * 1000;
+    this.spawnRateMultiplier = Math.max(0.5, Math.min(2.0, settings.spawnRateMultiplier));
+    if (this.phase === 'IDLE') {
+      this.emitHud(performance.now(), true);
+    }
+  }
+
+  public getDebugMetrics(): {
+    handVelocities: Array<{ handId: number; velocity: number; isSlicing: boolean }>;
+    sliceVelocityThreshold: number;
+    activeItems: number;
+  } {
+    return {
+      handVelocities: this.bladeTrail.getHandVelocities(),
+      sliceVelocityThreshold: this.bladeTrail.getVelocityThreshold(),
+      activeItems: this.items.length,
+    };
+  }
+
   public resetToIdle(now = performance.now()): void {
     this.phase = 'IDLE';
     this.score = 0;
@@ -159,14 +184,14 @@ export class GameEngine {
 
   private startPlaying(now: number): void {
     this.phase = 'PLAYING';
-    this.roundEndTime = now + ROUND_DURATION_MS;
+    this.roundEndTime = now + this.roundDurationMs;
     this.nextSpawnTime = now + 250;
     this.sound.playCountdownBeep(true);
     this.spawnFloatingText(
       this.width / 2,
       this.height * 0.42,
       'SLICE!',
-      '35s GO!',
+      `${Math.round(this.roundDurationMs / 1000)}s GO!`,
       '#22d3ee',
       1.35,
     );
@@ -353,7 +378,7 @@ export class GameEngine {
 
   private spawnWave(now: number): void {
     const elapsedRatio =
-      1 - Math.max(0, this.roundEndTime - now) / ROUND_DURATION_MS;
+      1 - Math.max(0, this.roundEndTime - now) / this.roundDurationMs;
     const waveSize =
       Math.random() < 0.25 + elapsedRatio * 0.35
         ? 3
@@ -365,10 +390,10 @@ export class GameEngine {
       this.spawnSingleItem(now);
     }
 
-    // Spawn interval tightens gently over the 35s round (from ~1150ms down to ~680ms)
-    const baseDelay = 1120 - elapsedRatio * 420;
-    const jitter = (Math.random() - 0.5) * 260;
-    this.nextSpawnTime = now + Math.max(520, baseDelay + jitter);
+    // Spawn interval tightens gently over the round and scales with spawnRateMultiplier
+    const baseDelay = (1120 - elapsedRatio * 420) / this.spawnRateMultiplier;
+    const jitter = ((Math.random() - 0.5) * 260) / this.spawnRateMultiplier;
+    this.nextSpawnTime = now + Math.max(280, baseDelay + jitter);
   }
 
   private spawnSingleItem(now: number): void {
@@ -936,7 +961,7 @@ export class GameEngine {
       this.phase === 'PLAYING'
         ? Math.max(0, this.roundEndTime - now)
         : this.phase === 'IDLE' || this.phase === 'COUNTDOWN'
-          ? ROUND_DURATION_MS
+          ? this.roundDurationMs
           : 0;
 
     const boostTimeLeftMs =

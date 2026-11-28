@@ -20,6 +20,8 @@ export interface UseHandTrackingResult {
   hands: TrackedFinger[];
   /** Mutable ref with latest coordinates for 60fps canvas rendering without re-render lag */
   handsRef: RefObject<TrackedFinger[]>;
+  /** Mutable ref holding the latest MediaPipe detectForVideo inference duration in ms */
+  inferenceTimeMsRef: RefObject<number>;
   /** Current active input mode */
   inputMode: InputMode;
   /** Toggle between webcam hand tracking and mouse fallback */
@@ -105,6 +107,7 @@ export function useHandTracking(
   const [error, setError] = useState<string | null>(null);
 
   const handsRef = useRef<TrackedFinger[]>([]);
+  const inferenceTimeMsRef = useRef<number>(0);
   const landmarkerRef = useRef<HandLandmarker | null>(null);
 
   // Global 'M' key shortcut to toggle Dev Fallback mouse-tracking mode
@@ -137,6 +140,7 @@ export function useHandTracking(
     setError(null);
     setIsLoading(false);
     setIsReady(true);
+    inferenceTimeMsRef.current = 0;
 
     const handlePointerMove = (event: PointerEvent) => {
       const point: TrackedFinger = {
@@ -252,10 +256,9 @@ export function useHandTracking(
             currentVideo.currentTime !== lastVideoTime
           ) {
             lastVideoTime = currentVideo.currentTime;
-            const results = landmarker.detectForVideo(
-              currentVideo,
-              performance.now(),
-            );
+            const inferStart = performance.now();
+            const results = landmarker.detectForVideo(currentVideo, inferStart);
+            inferenceTimeMsRef.current = performance.now() - inferStart;
 
             const nextHands: TrackedFinger[] = [];
             const landmarksList = results.landmarks ?? [];
@@ -331,6 +334,7 @@ export function useHandTracking(
   return {
     hands,
     handsRef,
+    inferenceTimeMsRef,
     inputMode,
     toggleInputMode,
     isLoading,
