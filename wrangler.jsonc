@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "bug-slice-db",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "f83a3b08-9815-4b70-a351-d84cdf0fab8b",
       "migrations_dir": "migrations",
     },
   ],
