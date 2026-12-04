@@ -16,8 +16,6 @@ export type ConnectionStatus = "connecting" | "connected" | "offline";
 export interface UseBoothSyncOptions {
   /** Called whenever the server broadcasts a FORCE_RESET event */
   onForceReset?: () => void;
-  /** Override WebSocket port (defaults to 8080) */
-  port?: number;
 }
 
 export interface UseBoothSyncResult {
@@ -51,21 +49,26 @@ const INITIAL_STATE: BoothState = {
   updatedAt: 0,
 };
 
-function buildWsUrl(port: number): string {
-  if (typeof window === "undefined") {
-    return `ws://localhost:${port}`;
+function buildWsUrl(): string {
+  const explicitUrl = import.meta.env.VITE_WS_URL as string | undefined;
+  if (explicitUrl) {
+    return explicitUrl;
   }
+
+  if (typeof window === "undefined") {
+    return "ws://localhost:5173/ws";
+  }
+
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const hostname = window.location.hostname || "localhost";
-  return `${protocol}//${hostname}:${port}`;
+  return `${protocol}//${window.location.host}/ws`;
 }
 
 export function useBoothSync(
   options: UseBoothSyncOptions = {},
 ): UseBoothSyncResult {
-  const { onForceReset, port = 8080 } = options;
+  const { onForceReset } = options;
 
-  const wsUrl = buildWsUrl(port);
+  const wsUrl = buildWsUrl();
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("connecting");
   const [boothState, setBoothState] = useState<BoothState>(INITIAL_STATE);

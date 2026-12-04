@@ -98,16 +98,58 @@ Every screen (`/`, `/game`, `/booth`) reads from `src/config/items.ts` automatic
 
 ## Scripts
 
-| Command                   | Description                                                     |
-| ------------------------- | --------------------------------------------------------------- |
-| `npm run dev`             | Start Vite frontend only (standalone mode)                      |
-| `npm run server`          | Start the LAN WebSocket server on port `8080`                   |
-| `npm run dev:all`         | Start Vite (`--host`) and the WebSocket server together         |
-| `npm run setup:mediapipe` | Copy WASM files and download `hand_landmarker.task` for offline |
-| `npm run format`          | Format all files with Prettier + Tailwind CSS class sorting     |
-| `npm run format:check`    | Check Prettier formatting across the codebase                   |
-| `npm run build`           | Type-check (`tsc -b`) and build production bundle to `dist/`    |
-| `npm run preview`         | Preview the production build locally                            |
+| Command                        | Description                                                     |
+| ------------------------------ | --------------------------------------------------------------- |
+| `npm run dev`                  | Start Vite frontend only (standalone mode)                      |
+| `npm run server`               | Start the LAN WebSocket server on port `8080`                   |
+| `npm run dev:all`              | Start Vite (`--host`) and the WebSocket server together         |
+| `npm run cf:dev`               | Run Cloudflare Worker + local D1 + Durable Object (`wrangler`)  |
+| `npm run cf:db:create`         | Create the remote Cloudflare D1 database (`bug-slice-db`)       |
+| `npm run cf:db:migrate:local`  | Apply D1 SQL migrations locally                                 |
+| `npm run cf:db:migrate:remote` | Apply D1 SQL migrations to remote Cloudflare D1                 |
+| `npm run cf:types`             | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`    |
+| `npm run deploy`               | Build frontend + Worker and deploy to Cloudflare Workers        |
+| `npm run setup:mediapipe`      | Copy WASM files and download `hand_landmarker.task` for offline |
+| `npm run format`               | Format all files with Prettier + Tailwind CSS class sorting     |
+| `npm run format:check`         | Check Prettier formatting across the codebase                   |
+| `npm run build`                | Type-check (`tsc -b`) and build production bundle to `dist/`    |
+| `npm run preview`              | Preview the production build locally                            |
+
+## Deploy to Cloudflare Workers + D1
+
+The app deploys to **Cloudflare Workers** using **Workers Static Assets** (for the React SPA + offline MediaPipe WASM/model), **Cloudflare D1** (for queue, Top 10 leaderboard, and calibration settings), and a **Durable Object** (`BoothRoom`) for real-time WebSocket sync across `/game`, `/booth`, and `/admin`.
+
+### 1. Login to Cloudflare
+
+```bash
+npx wrangler login
+```
+
+### 2. Create the D1 Database
+
+```bash
+npm run cf:db:create
+```
+
+Copy the printed `database_id` into `wrangler.jsonc` (`d1_databases[0].database_id`).
+
+### 3. Apply D1 Migrations
+
+```bash
+# Remote production D1
+npm run cf:db:migrate:remote
+
+# (Optional) Local D1 for testing with `npm run cf:dev`
+npm run cf:db:migrate:local
+```
+
+### 4. Build & Deploy
+
+```bash
+npm run deploy
+```
+
+> **Note:** On Cloudflare (`https://*.workers.dev`), browsers treat the site as a secure context, so webcam hand-tracking works directly over HTTPS, and `useBoothSync` automatically connects to same-origin `wss://<your-domain>/ws`. When running locally with `npm run dev:all`, it automatically connects to `ws://<lan-ip>:8080`.
 
 ## Project Structure
 

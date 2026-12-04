@@ -169,7 +169,8 @@ export function Launcher() {
                     Admin: {protocol}//{primaryLanIp}:{port}/admin
                   </p>
                   <p className="text-slate-400">
-                    WS Sync: ws://{primaryLanIp}:8080
+                    WS Sync: {protocol === "https:" ? "wss:" : "ws:"}//
+                    {primaryLanIp}:{port}/ws
                   </p>
                 </div>
               ) : (

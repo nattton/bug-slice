@@ -322,10 +322,10 @@ wss.on("connection", (ws) => {
 });
 
 wss.on("listening", () => {
-  console.log(`[ws-server] Listening on ws://localhost:${PORT}`);
+  console.log(`[ws-server] Internal WS backend on ws://127.0.0.1:${PORT}`);
   const lanIps = getLanAddresses();
   for (const ip of lanIps) {
-    console.log(`[ws-server] LAN WebSocket: ws://${ip}:${PORT}`);
+    console.log(`[ws-server] Same-Port WS:  ws://${ip}:5173/ws`);
     console.log(`[ws-server] Launcher:      http://${ip}:5173/`);
     console.log(`[ws-server] Tablet Booth:  http://${ip}:5173/booth`);
     console.log(`[ws-server] Staff Admin:   http://${ip}:5173/admin`);
