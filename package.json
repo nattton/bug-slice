@@ -18,10 +18,12 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "latest",
+    "@tanstack/react-query": "^5.70.0",
+    "@tanstack/react-router": "^1.114.0",
+    "hono": "^4.7.0",
     "lucide-react": "latest",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.0.0",
     "zustand": "latest"
   },
   "devDependencies": {

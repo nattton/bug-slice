@@ -1,4 +1,6 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { boothQueryKeys, fetchBoothState } from "../lib/api";
 import { useGameStore } from "../store/useGameStore";
 import {
   DEFAULT_GAME_SETTINGS,
@@ -69,9 +71,9 @@ export function useBoothSync(
   const { onForceReset } = options;
 
   const wsUrl = buildWsUrl();
+  const queryClient = useQueryClient();
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>("connecting");
-  const [boothState, setBoothState] = useState<BoothState>(INITIAL_STATE);
 
   const wsRef = useRef<WebSocket | null>(null);
   const onForceResetRef = useRef(onForceReset);
@@ -80,6 +82,21 @@ export function useBoothSync(
   const updateLocalSettings = useGameStore((s) => s.updateSettings);
   const localSettings = useGameStore((s) => s.settings);
 
+  // Hydrate initial state via Hono GET /api/state and share cache across components
+  const { data: boothState = INITIAL_STATE } = useQuery<BoothState>({
+    queryKey: boothQueryKeys.state,
+    queryFn: fetchBoothState,
+    placeholderData: INITIAL_STATE,
+  });
+
+  // Sync fetched settings into local Zustand store as fallback
+  useEffect(() => {
+    if (boothState.updatedAt > 0 && boothState.settings) {
+      updateLocalSettings(boothState.settings);
+    }
+  }, [boothState.updatedAt, boothState.settings, updateLocalSettings]);
+
+  // Real-time WebSocket stream pushing STATE_SYNC directly into TanStack Query cache
   useEffect(() => {
     let isUnmounted = false;
     let reconnectTimer: number | null = null;
@@ -119,7 +136,10 @@ export function useBoothSync(
         try {
           const msg = JSON.parse(String(event.data)) as ServerToClientMessage;
           if (msg.type === "STATE_SYNC" && msg.payload) {
-            setBoothState(msg.payload);
+            queryClient.setQueryData<BoothState>(
+              boothQueryKeys.state,
+              msg.payload,
+            );
             if (msg.payload.settings) {
               updateLocalSettings(msg.payload.settings);
             }
@@ -132,7 +152,7 @@ export function useBoothSync(
       };
 
       socket.onerror = () => {
-        // onclose will handle state transition & reconnect
+        // onclose handles state transition & reconnect
       };
 
       socket.onclose = () => {
@@ -167,7 +187,7 @@ export function useBoothSync(
         wsRef.current = null;
       }
     };
-  }, [wsUrl, updateLocalSettings]);
+  }, [wsUrl, queryClient, updateLocalSettings]);
 
   const sendMessage = useCallback((message: ClientToServerMessage): boolean => {
     const socket = wsRef.current;
@@ -216,7 +236,6 @@ export function useBoothSync(
 
   const updateSettings = useCallback(
     (partial: Partial<GameSettings>) => {
-      // Always update local Zustand store immediately so sliders feel instant and standalone works offline
       updateLocalSettings(partial);
       return sendMessage({ type: "SETTINGS_UPDATE", payload: partial });
     },

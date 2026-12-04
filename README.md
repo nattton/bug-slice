@@ -23,10 +23,10 @@ A **100% offline-asset** webcam hand-tracking arcade game built for live event b
 
 ## Tech Stack
 
-- **Frontend**: Vite 6, React 19, TypeScript, Tailwind CSS v4, React Router v7, Zustand (`persist`), Lucide Icons
+- **Frontend**: Vite 6, React 19, TypeScript, Tailwind CSS v4, **TanStack Router**, **TanStack Query**, Zustand (`persist`), Lucide Icons
 - **Vision**: `@mediapipe/tasks-vision` (`HandLandmarker`, local WASM + `hand_landmarker.task`)
 - **Audio**: Web Audio API procedural synthesizer (`src/engine/SoundManager.ts`)
-- **Backend & Database**: Cloudflare Workers (`@cloudflare/vite-plugin`), Cloudflare D1, Durable Objects (`BoothRoom`), Wrangler
+- **Backend & Database**: **Hono** on Cloudflare Workers (`@cloudflare/vite-plugin`), Cloudflare D1, Durable Objects (`BoothRoom`), Wrangler
 - **Formatting**: Prettier + `prettier-plugin-tailwindcss`
 
 ## Getting Started
@@ -144,9 +144,20 @@ npm run deploy
 ├── scripts/
 │   └── download-mediapipe.mjs # One-time offline asset setup script
 ├── worker/
-│   └── index.ts               # Cloudflare Worker + BoothRoom Durable Object + D1 queries
+│   ├── index.ts               # Hono entrypoint (/ws, /api/*, static SPA fallback)
+│   ├── env.ts                 # Cloudflare Worker Env bindings
+│   ├── db/
+│   │   └── boothRepository.ts # Cloudflare D1 SQL queries & settings sanitizer
+│   ├── durable-objects/
+│   │   └── BoothRoom.ts       # WebSocket Hibernation Durable Object
+│   └── routes/
+│       └── api.ts             # Hono REST API routes (/api/health, /api/state, ...)
 ├── wrangler.jsonc             # Cloudflare Workers, D1, Durable Object & Static Assets config
 └── src/
+    ├── router.tsx             # Type-safe TanStack Router route tree
+    ├── lib/
+    │   ├── api.ts             # Typed fetch helpers & TanStack Query keys
+    │   └── queryClient.ts     # Shared TanStack QueryClient
     ├── components/
     │   └── ItemIcon.tsx       # Shared SVG/emoji item icon component
     ├── config/
