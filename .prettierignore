@@ -3,6 +3,5 @@ dist
 dist-ssr
 public/mediapipe
 package-lock.json
-server/leaderboard.json
 worker-configuration.d.ts
 .wrangler

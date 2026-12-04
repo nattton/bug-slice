@@ -1,10 +1,10 @@
 # 🐛 Bug Slicer Booth Game
 
-A **100% offline** webcam hand-tracking arcade game built for live event booths. Players slice flying bugs in mid-air using their index fingertips (tracked locally with MediaPipe), while a connected tablet handles player check-in, live queue management, and a real-time Top 10 leaderboard over the local network (LAN).
+A **100% offline-asset** webcam hand-tracking arcade game built for live event booths and deployable directly to **Cloudflare Workers + D1 + Durable Objects**. Players slice flying bugs in mid-air using their index fingertips (tracked locally with MediaPipe), while a connected tablet handles player check-in, live queue management, and a real-time Top 10 leaderboard.
 
 ## Features
 
-- **100% Offline Execution**: Zero external CDN requests at runtime — MediaPipe WASM & model files are served locally from `public/mediapipe/`, icons are bundled SVGs (`lucide-react`), fonts use native system stacks, and all sound effects are synthesized via the Web Audio API.
+- **100% Offline Frontend Assets**: Zero external CDN requests at runtime — MediaPipe WASM & model files are served locally from `public/mediapipe/`, icons are bundled SVGs (`lucide-react`), fonts use native system stacks, and all sound effects are synthesized via the Web Audio API.
 - **2-Hand Webcam Tracking**: Tracks Landmark #8 (Index Finger Tip) for up to 2 hands with mirrored `object-cover` coordinate projection, GPU→CPU delegate fallback, camera constraint fallback, and velocity-gated tapered blade trails.
 - **60fps HTML5 Canvas Game Engine**:
   - **🐛 Normal Bug**: `+10` pts (frequent spawn)
@@ -13,25 +13,27 @@ A **100% offline** webcam hand-tracking arcade game built for live event booths.
   - **🏖️ Annual Leave**: `-30` pts + screen-shake decoy (do not slice!)
   - **Combo System**: Slicing 3+ bugs within a `300ms` window awards bonus points (`COMBO x3!`).
   - **Reward Tiers**: `150+` Snack Reward 🍪, `300+` Grand Prize 🏆, auto-resets to `IDLE` after 8 seconds.
-- **Single-Source Item & Theme Customization**:
+- **Single-Source Item Customization**:
   - Edit `src/config/items.ts` to change item emojis, custom SVG paths (`public/assets/items/`), badge background colors (`bgColor`), glow/ring colors, points, or legend labels across every screen at once.
-  - Customize the booth **Background Color** (color picker + presets including Chroma Green/Blue) live from `/admin`.
-- **Real-Time LAN Sync**: Node.js WebSocket server (`ws` on port `8080`) syncs queue, Top 10 leaderboard, and live calibration settings between the MacBook game screen (`/game`), check-in tablet (`/booth`), and staff admin panel (`/admin`), persisted separately to `server/settings.json` and `server/leaderboard.json`.
-- **Standalone Fallback**: If the WebSocket server is unreachable (or the queue is empty), players can type their nickname directly on `/game` (or play as **Guest**) with local `localStorage` Top 10 persistence.
+- **Unified Cloudflare Workers + D1 + Durable Object Backend**:
+  - Runs on the **same port** in both development (`npm run dev` via `@cloudflare/vite-plugin` with full Vite HMR + local D1 + Durable Object) and production (`https://<domain>` + `wss://<domain>/ws`).
+  - Persists queue, Top 10 leaderboard, and calibration settings in **Cloudflare D1**.
+  - Broadcasts real-time updates across `/game`, `/booth`, and `/admin` via the `BoothRoom` Durable Object (WebSocket Hibernation API — supported on Cloudflare Workers Free Plan).
+- **Standalone Fallback**: If the WebSocket is unreachable (or the queue is empty), players can type their nickname directly on `/game` (or play as **Guest**) with local `localStorage` Top 10 persistence.
 
 ## Tech Stack
 
 - **Frontend**: Vite 6, React 19, TypeScript, Tailwind CSS v4, React Router v7, Zustand (`persist`), Lucide Icons
-- **Vision**: `@mediapipe/tasks-vision` (`HandLandmarker`, offline WASM + `hand_landmarker.task`)
+- **Vision**: `@mediapipe/tasks-vision` (`HandLandmarker`, local WASM + `hand_landmarker.task`)
 - **Audio**: Web Audio API procedural synthesizer (`src/engine/SoundManager.ts`)
-- **LAN Sync Server**: Node.js, `ws`, `tsx`, `concurrently`
+- **Backend & Database**: Cloudflare Workers (`@cloudflare/vite-plugin`), Cloudflare D1, Durable Objects (`BoothRoom`), Wrangler
 - **Formatting**: Prettier + `prettier-plugin-tailwindcss`
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js `>= 20` (tested on Node `22`)
+- Node.js `>= 22`
 - Webcam (or press `M` for Mouse Fallback Mode)
 
 ### 1. Install Dependencies
@@ -48,34 +50,32 @@ Copies the WASM runtime from `node_modules/@mediapipe/tasks-vision/wasm` into `p
 npm run setup:mediapipe
 ```
 
-### 3. Run the Booth (Vite + WebSocket Server)
+### 3. Apply Local D1 Schema & Run Dev Server
 
 ```bash
-npm run dev:all
+npm run db:migrate:local
+npm run dev
 ```
 
-This starts:
-
-- **Vite dev server** with `--host` on port `5173` (accessible over LAN)
-- **WebSocket sync server** on port `8080` (prints your MacBook's LAN IP URLs on startup)
+`npm run dev` starts **Vite HMR + Cloudflare Worker + Durable Object + local D1** together on port `5173` (`http://localhost:5173` and `ws://localhost:5173/ws`), exposed on your LAN with `--host`.
 
 ## Routes & Stations
 
 | Route    | Station                  | Purpose                                                                                             |
 | -------- | ------------------------ | --------------------------------------------------------------------------------------------------- |
-| `/`      | **Launcher**             | Quick links to all stations + detected LAN URLs for tablet setup                                    |
+| `/`      | **Launcher**             | Quick links to all stations + LAN setup instructions                                                |
 | `/game`  | **Big Screen (MacBook)** | Fullscreen mirrored webcam, 60fps canvas game, inline player name input, Top 10 leaderboard overlay |
 | `/booth` | **Tablet Check-In**      | Touch-friendly nickname registration form, live "Up Next" queue, Top 10 leaderboard                 |
-| `/admin` | **Staff Admin Panel**    | Live calibration sliders, background color picker, queue controls, `FORCE_RESET`, CSV export        |
+| `/admin` | **Staff Admin Panel**    | Live calibration sliders, queue controls, `FORCE_RESET`, leaderboard cleanup & CSV export           |
 
 ## Keyboard Shortcuts (`/game`)
 
-| Key   | Action                                                                                        |
-| ----- | --------------------------------------------------------------------------------------------- |
-| `M`   | Toggle **Dev Mouse Fallback Mode** (test without a webcam)                                    |
-| `D`   | Toggle **Calibration Debug HUD** (FPS, MediaPipe inference ms, WS status, hand velocity bars) |
-| `L`   | Toggle **Top 10 Leaderboard** modal overlay (or click the top-right Trophy pill)              |
-| `Esc` | Close the Leaderboard overlay                                                                 |
+| Key   | Action                                                                                   |
+| ----- | ---------------------------------------------------------------------------------------- |
+| `M`   | Toggle **Dev Mouse Fallback Mode** (test without a webcam)                               |
+| `D`   | Toggle **Calibration Debug HUD** (FPS, MediaPipe inference ms, WS status, hand velocity) |
+| `L`   | Toggle **Top 10 Leaderboard** modal overlay (or click the top-right Trophy pill)         |
+| `Esc` | Close the Leaderboard overlay                                                            |
 
 ## Customizing Item SVGs & Colors
 
@@ -87,37 +87,7 @@ This starts:
 
 Every screen (`/`, `/game`, `/booth`) reads from `src/config/items.ts` automatically.
 
-## Event Booth LAN Setup
-
-1. Connect your **MacBook** and **Tablet** to the same local Wi-Fi network or personal hotspot (internet access is not required once `setup:mediapipe` has been run).
-2. Run `npm run dev:all` on the MacBook.
-3. Open **`http://localhost:5173/game`** fullscreen on the MacBook / external display.
-   > **Note:** Always use `localhost` on the host MacBook — browsers block webcam access (`getUserMedia`) on non-HTTPS LAN IP addresses.
-4. On the Tablet, open the LAN URL printed in the terminal (e.g. `http://<MACBOOK_LAN_IP>:5173/booth`).
-5. On a staff device (or second tab), open `http://<MACBOOK_LAN_IP>:5173/admin` to tune `Slice Velocity Threshold`, `Game Duration` (30–45s), `Spawn Rate`, and `Background Color` live, or export the leaderboard to CSV.
-
-## Scripts
-
-| Command                        | Description                                                     |
-| ------------------------------ | --------------------------------------------------------------- |
-| `npm run dev`                  | Start Vite frontend only (standalone mode)                      |
-| `npm run server`               | Start the LAN WebSocket server on port `8080`                   |
-| `npm run dev:all`              | Start Vite (`--host`) and the WebSocket server together         |
-| `npm run cf:dev`               | Run Cloudflare Worker + local D1 + Durable Object (`wrangler`)  |
-| `npm run cf:db:create`         | Create the remote Cloudflare D1 database (`bug-slice-db`)       |
-| `npm run cf:db:migrate:local`  | Apply D1 SQL migrations locally                                 |
-| `npm run cf:db:migrate:remote` | Apply D1 SQL migrations to remote Cloudflare D1                 |
-| `npm run cf:types`             | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`    |
-| `npm run deploy`               | Build frontend + Worker and deploy to Cloudflare Workers        |
-| `npm run setup:mediapipe`      | Copy WASM files and download `hand_landmarker.task` for offline |
-| `npm run format`               | Format all files with Prettier + Tailwind CSS class sorting     |
-| `npm run format:check`         | Check Prettier formatting across the codebase                   |
-| `npm run build`                | Type-check (`tsc -b`) and build production bundle to `dist/`    |
-| `npm run preview`              | Preview the production build locally                            |
-
 ## Deploy to Cloudflare Workers + D1
-
-The app deploys to **Cloudflare Workers** using **Workers Static Assets** (for the React SPA + offline MediaPipe WASM/model), **Cloudflare D1** (for queue, Top 10 leaderboard, and calibration settings), and a **Durable Object** (`BoothRoom`) for real-time WebSocket sync across `/game`, `/booth`, and `/admin`.
 
 ### 1. Login to Cloudflare
 
@@ -128,19 +98,15 @@ npx wrangler login
 ### 2. Create the D1 Database
 
 ```bash
-npm run cf:db:create
+npm run db:create
 ```
 
 Copy the printed `database_id` into `wrangler.jsonc` (`d1_databases[0].database_id`).
 
-### 3. Apply D1 Migrations
+### 3. Apply Remote D1 Migrations
 
 ```bash
-# Remote production D1
-npm run cf:db:migrate:remote
-
-# (Optional) Local D1 for testing with `npm run cf:dev`
-npm run cf:db:migrate:local
+npm run db:migrate:remote
 ```
 
 ### 4. Build & Deploy
@@ -149,20 +115,37 @@ npm run cf:db:migrate:local
 npm run deploy
 ```
 
-> **Note:** On Cloudflare (`https://*.workers.dev`), browsers treat the site as a secure context, so webcam hand-tracking works directly over HTTPS, and `useBoothSync` automatically connects to same-origin `wss://<your-domain>/ws`. When running locally with `npm run dev:all`, it automatically connects to `ws://<lan-ip>:8080`.
+> **Note:** On Cloudflare (`https://*.workers.dev`), browsers treat the site as a secure context, so webcam hand-tracking works directly over HTTPS, and WebSocket sync runs on same-origin `wss://<your-domain>/ws`.
+
+## Scripts
+
+| Command                     | Description                                                         |
+| --------------------------- | ------------------------------------------------------------------- |
+| `npm run dev`               | Start Vite HMR + Cloudflare Worker + local D1 + Durable Object      |
+| `npm run build`             | Type-check (`tsc -b`) and build client + Worker bundle to `dist/`   |
+| `npm run preview`           | Preview the production build locally                                |
+| `npm run db:create`         | Create the remote Cloudflare D1 database (`bug-slice-db`)           |
+| `npm run db:migrate:local`  | Apply D1 SQL migrations locally                                     |
+| `npm run db:migrate:remote` | Apply D1 SQL migrations to remote Cloudflare D1                     |
+| `npm run cf:types`          | Regenerate `worker-configuration.d.ts` from `wrangler.jsonc`        |
+| `npm run deploy`            | Build and deploy to Cloudflare Workers                              |
+| `npm run setup:mediapipe`   | Copy WASM files and download `hand_landmarker.task` for offline use |
+| `npm run format`            | Format all files with Prettier + Tailwind CSS class sorting         |
+| `npm run format:check`      | Check Prettier formatting across the codebase                       |
 
 ## Project Structure
 
 ```text
+├── migrations/
+│   └── 0001_init.sql          # Cloudflare D1 SQL schema (queue, leaderboard, settings)
 ├── public/
 │   ├── assets/items/          # Custom SVG icons for flying items
 │   └── mediapipe/             # Offline MediaPipe WASM & hand_landmarker.task
 ├── scripts/
 │   └── download-mediapipe.mjs # One-time offline asset setup script
-├── server/
-│   ├── ws-server.ts           # Port 8080 LAN WebSocket server
-│   ├── settings.json          # Calibration & background settings backup
-│   └── leaderboard.json       # Queue & leaderboard backup (gitignored)
+├── worker/
+│   └── index.ts               # Cloudflare Worker + BoothRoom Durable Object + D1 queries
+├── wrangler.jsonc             # Cloudflare Workers, D1, Durable Object & Static Assets config
 └── src/
     ├── components/
     │   └── ItemIcon.tsx       # Shared SVG/emoji item icon component
@@ -175,7 +158,7 @@ npm run deploy
     │   └── SoundManager.ts    # Offline Web Audio API sound synthesizer
     ├── hooks/
     │   ├── useHandTracking.ts # Offline MediaPipe HandLandmarker + M-key mouse fallback
-    │   └── useBoothSync.ts    # Auto-reconnecting WebSocket client hook
+    │   └── useBoothSync.ts    # Auto-reconnecting same-origin WebSocket client hook
     ├── pages/
     │   ├── Launcher.tsx       # Route /
     │   ├── GameScreen.tsx     # Route /game

@@ -4,15 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "dev:all": "concurrently -n vite,ws -c cyan,magenta \"vite --host\" \"tsx server/ws-server.ts\"",
-    "server": "tsx server/ws-server.ts",
+    "dev": "vite --host",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "cf:dev": "wrangler dev",
-    "cf:db:create": "wrangler d1 create bug-slice-db",
-    "cf:db:migrate:local": "wrangler d1 migrations apply bug-slice-db --local",
-    "cf:db:migrate:remote": "wrangler d1 migrations apply bug-slice-db --remote",
+    "db:create": "wrangler d1 create bug-slice-db",
+    "db:migrate:local": "wrangler d1 migrations apply bug-slice-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply bug-slice-db --remote",
     "cf:types": "wrangler types",
     "deploy": "npm run build && wrangler deploy",
     "format": "prettier --write .",
@@ -25,23 +22,20 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0",
-    "ws": "^8.18.0",
     "zustand": "latest"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.0.0",
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/ws": "^8.5.14",
     "@vitejs/plugin-react": "^4.3.4",
-    "concurrently": "^9.1.0",
     "prettier": "^3.5.0",
     "prettier-plugin-tailwindcss": "^0.6.11",
     "tailwindcss": "^4.0.0",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
-    "wrangler": "^4.0.0"
+    "wrangler": "4.158.0"
   }
 }

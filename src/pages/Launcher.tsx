@@ -148,7 +148,7 @@ export function Launcher() {
                 1. Start Host on MacBook
               </p>
               <pre className="overflow-x-auto rounded-xl bg-slate-900 px-3.5 py-2.5 font-mono text-xs text-cyan-300">
-                npm run dev:all
+                npm run dev
               </pre>
               <p className="mt-2 text-xs text-slate-400">
                 Connect both the MacBook and Tablet to the same local Wi-Fi or

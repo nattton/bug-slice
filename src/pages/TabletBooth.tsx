@@ -191,7 +191,7 @@ export function TabletBooth() {
                   <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2 text-xs font-semibold text-amber-300">
                     WebSocket server is offline. Run{" "}
                     <code className="font-mono text-amber-200">
-                      npm run dev:all
+                      npm run dev
                     </code>{" "}
                     to enable queue submission.
                   </p>

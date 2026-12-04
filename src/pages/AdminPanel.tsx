@@ -360,7 +360,7 @@ export function AdminPanel() {
                 <div className="rounded-2xl border border-dashed border-slate-800 py-8 text-center text-sm text-slate-500">
                   {isConnected
                     ? "No players currently in the queue."
-                    : "Connect to the WS server (npm run dev:all) to manage the live booth queue."}
+                    : "Start the server (npm run dev) to manage the live booth queue."}
                 </div>
               ) : (
                 <ul className="flex flex-col gap-2">
