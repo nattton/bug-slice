@@ -1,5 +1,10 @@
 import type { TrackedFinger } from "../hooks/useHandTracking";
-import type { BladeSegment, TrailPoint } from "./types";
+import type {
+  BladeSegment,
+  PlayerIndex,
+  PlayerMode,
+  TrailPoint,
+} from "./types";
 
 export interface BladeTrailOptions {
   /** Number of fingertip positions kept per hand (8–10) */
@@ -112,11 +117,25 @@ export class BladeTrail {
     this.trails.clear();
   }
 
+  private getPlayerIndexForX(
+    x: number,
+    playerMode: PlayerMode,
+    viewportWidth: number,
+  ): PlayerIndex {
+    if (playerMode === "1p") return 0;
+    return x < viewportWidth / 2 ? 0 : 1;
+  }
+
   /**
-   * Updates stored trails for up to 2 hands and returns active slicing segments
+   * Updates stored trails for all tracked hands and returns active slicing segments
    * whose velocity exceeds `sliceVelocityThreshold`.
    */
-  public update(hands: readonly TrackedFinger[], now: number): BladeSegment[] {
+  public update(
+    hands: readonly TrackedFinger[],
+    now: number,
+    playerMode: PlayerMode = "1p",
+    viewportWidth = 1280,
+  ): BladeSegment[] {
     const activeSegments: BladeSegment[] = [];
     const seenHandIds = new Set<number>();
 
@@ -156,6 +175,11 @@ export class BladeTrail {
               y2: hand.y,
               velocity,
               handId: hand.id,
+              playerIndex: this.getPlayerIndexForX(
+                hand.x,
+                playerMode,
+                viewportWidth,
+              ),
             });
           }
         }
@@ -190,15 +214,25 @@ export class BladeTrail {
 
   /**
    * Renders tapered glowing blade trails and fingertip cursors on the canvas.
+   * In 2P mode, colors each blade by its arena side (Left = P1 Cyan, Right = P2 Pink).
    */
-  public render(ctx: CanvasRenderingContext2D, now: number): void {
+  public render(
+    ctx: CanvasRenderingContext2D,
+    now: number,
+    playerMode: PlayerMode = "1p",
+    viewportWidth = 1280,
+  ): void {
     const pulse = 1 + Math.sin(now * 0.008) * 0.12;
 
     for (const [handId, points] of this.trails.entries()) {
       if (points.length === 0) continue;
 
-      const palette = HAND_PALETTES[handId % HAND_PALETTES.length];
       const latest = points[points.length - 1];
+      const paletteIndex =
+        playerMode === "2p"
+          ? this.getPlayerIndexForX(latest.x, playerMode, viewportWidth)
+          : handId % HAND_PALETTES.length;
+      const palette = HAND_PALETTES[paletteIndex];
       const isSlicing = latest.velocity >= this.sliceVelocityThreshold;
 
       // Render tapered blade trail segments
@@ -214,7 +248,7 @@ export class BladeTrail {
             0,
             1 - (now - p1.time) / this.maxPointAgeMs,
           );
-          const progress = i / (points.length - 1); // 0 at tail -> 1 at tip
+          const progress = i / (points.length - 1);
           const speedBoost =
             p1.velocity >= this.sliceVelocityThreshold ? 1.35 : 0.65;
 

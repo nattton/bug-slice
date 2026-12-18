@@ -11,6 +11,7 @@ import {
   Timer,
   Trophy,
   User,
+  Users,
   Volume2,
   VolumeX,
   Wifi,
@@ -31,6 +32,7 @@ import type { QueuePlayer } from "../types/booth";
 
 const INITIAL_HUD: GameHudSnapshot = {
   phase: "IDLE",
+  playerMode: "1p",
   score: 0,
   timeLeftMs: 35_000,
   countdownValue: 0,
@@ -41,6 +43,26 @@ const INITIAL_HUD: GameHudSnapshot = {
   bugsSliced: 0,
   maxCombo: 0,
   rewardTier: null,
+  players: [
+    {
+      playerIndex: 0,
+      score: 0,
+      bugsSliced: 0,
+      maxCombo: 0,
+      boostTimeLeftMs: 0,
+      isReady: false,
+      rewardTier: null,
+    },
+    {
+      playerIndex: 1,
+      score: 0,
+      bugsSliced: 0,
+      maxCombo: 0,
+      boostTimeLeftMs: 0,
+      isReady: false,
+      rewardTier: null,
+    },
+  ],
 };
 
 interface DebugTelemetry {
@@ -63,12 +85,20 @@ const INITIAL_DEBUG: DebugTelemetry = {
   handVelocities: [],
 };
 
+interface ActiveRoundPlayer {
+  id?: string;
+  nickname: string;
+  fromQueue: boolean;
+}
+
 export function GameScreen() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const soundRef = useRef<SoundManager | null>(null);
 
+  const playerMode = useGameStore((s) => s.playerMode);
+  const togglePlayerMode = useGameStore((s) => s.togglePlayerMode);
   const localHighScore = useGameStore((s) => s.highScore);
   const localHighScores = useGameStore((s) => s.highScores);
   const isMuted = useGameStore((s) => s.isMuted);
@@ -82,10 +112,13 @@ export function GameScreen() {
   const [debugTelemetry, setDebugTelemetry] =
     useState<DebugTelemetry>(INITIAL_DEBUG);
 
-  // Local player name input for standalone or walk-in play directly on /game
-  const [localPlayerName, setLocalPlayerName] = useState("");
-  const localPlayerNameRef = useRef(localPlayerName);
-  localPlayerNameRef.current = localPlayerName;
+  // Local player name inputs for standalone or walk-in play directly on /game
+  const [localP1Name, setLocalP1Name] = useState("");
+  const [localP2Name, setLocalP2Name] = useState("");
+  const localP1NameRef = useRef(localP1Name);
+  localP1NameRef.current = localP1Name;
+  const localP2NameRef = useRef(localP2Name);
+  localP2NameRef.current = localP2Name;
 
   const showDebugHudRef = useRef(showDebugHud);
   showDebugHudRef.current = showDebugHud;
@@ -98,7 +131,7 @@ export function GameScreen() {
     connectionStatus,
     isConnected,
     wsUrl,
-    currentPlayer,
+    queue,
     leaderboard,
     settings,
     submitScore,
@@ -106,26 +139,21 @@ export function GameScreen() {
     onForceReset: handleForceReset,
   });
 
-  // Keep refs to sync state so the long-lived GameEngine callbacks always see fresh values
+  // Keep refs to sync state so long-lived GameEngine callbacks always see fresh values
   const isConnectedRef = useRef(isConnected);
   isConnectedRef.current = isConnected;
 
-  const currentPlayerRef = useRef<QueuePlayer | null>(currentPlayer);
-  currentPlayerRef.current = currentPlayer;
+  const queueRef = useRef<QueuePlayer[]>(queue);
+  queueRef.current = queue;
 
   const submitScoreRef = useRef(submitScore);
   submitScoreRef.current = submitScore;
 
-  // Snapshot the player who started the current round so mid-round queue edits don't misattribute scores
-  const activeRoundPlayerRef = useRef<{
-    id?: string;
-    nickname: string;
-    fromQueue: boolean;
-  } | null>(null);
-
-  const [lastRoundPlayer, setLastRoundPlayer] = useState<{
-    nickname: string;
-  } | null>(null);
+  // Snapshot players when a round starts so mid-round queue edits don't misattribute scores
+  const activeRoundPlayersRef = useRef<ActiveRoundPlayer[]>([]);
+  const [lastRoundPlayers, setLastRoundPlayers] = useState<
+    Array<{ nickname: string }>
+  >([]);
 
   const {
     hands,
@@ -143,6 +171,11 @@ export function GameScreen() {
   useEffect(() => {
     soundRef.current?.setMuted(isMuted);
   }, [isMuted]);
+
+  // Sync 1P/2P mode to GameEngine
+  useEffect(() => {
+    engineRef.current?.setPlayerMode(playerMode);
+  }, [playerMode]);
 
   // Apply live calibration settings to GameEngine whenever they change
   useEffect(() => {
@@ -211,61 +244,83 @@ export function GameScreen() {
     const engine = new GameEngine(sound, {
       onHudUpdate: (snapshot) => {
         if (prevPhase === "IDLE" && snapshot.phase === "COUNTDOWN") {
-          const queued = isConnectedRef.current
-            ? currentPlayerRef.current
-            : null;
-          const typedName = localPlayerNameRef.current.trim();
-          activeRoundPlayerRef.current = queued
-            ? {
-                id: queued.id,
-                nickname: queued.nickname,
-                fromQueue: true,
-              }
+          const liveQueue = isConnectedRef.current ? queueRef.current : [];
+          const q1 = liveQueue[0];
+          const q2 = liveQueue[1];
+          const p1Typed = localP1NameRef.current.trim();
+          const p2Typed = localP2NameRef.current.trim();
+
+          const p1: ActiveRoundPlayer = q1
+            ? { id: q1.id, nickname: q1.nickname, fromQueue: true }
             : {
-                nickname: typedName || "Guest",
+                nickname:
+                  p1Typed ||
+                  (snapshot.playerMode === "2p" ? "Player 1" : "Guest"),
                 fromQueue: false,
               };
+
+          if (snapshot.playerMode === "2p") {
+            const p2: ActiveRoundPlayer = q2
+              ? { id: q2.id, nickname: q2.nickname, fromQueue: true }
+              : { nickname: p2Typed || "Player 2", fromQueue: false };
+            activeRoundPlayersRef.current = [p1, p2];
+          } else {
+            activeRoundPlayersRef.current = [p1];
+          }
+
           setIsNewRecord(false);
           setShowLeaderboard(false);
         } else if (snapshot.phase === "IDLE") {
-          activeRoundPlayerRef.current = null;
+          activeRoundPlayersRef.current = [];
           setIsNewRecord(false);
         }
 
         prevPhase = snapshot.phase;
         setHud(snapshot);
       },
-      onRoundEnd: (summary) => {
-        const roundPlayer = activeRoundPlayerRef.current ?? {
-          nickname: "Guest",
-          fromQueue: false,
-        };
-
-        const beatLocalHigh = recordRound({
-          ...summary,
-          nickname: roundPlayer.nickname,
-        });
-        setIsNewRecord(beatLocalHigh && summary.score > 0);
-
-        setLastRoundPlayer({
-          nickname: roundPlayer.nickname,
+      onRoundEnd: (result) => {
+        const snapshotPlayers = activeRoundPlayersRef.current;
+        const resolvedPlayers = result.players.map((summary, idx) => {
+          const info = snapshotPlayers[idx] ?? {
+            nickname:
+              result.playerMode === "2p" ? `Player ${idx + 1}` : "Guest",
+            fromQueue: false,
+          };
+          return { summary, info };
         });
 
-        if (isConnectedRef.current) {
-          submitScoreRef.current({
-            playerId: roundPlayer.id,
-            nickname: roundPlayer.nickname,
-            score: summary.score,
-            bugsSliced: summary.bugsSliced,
-            maxCombo: summary.maxCombo,
-            tier: summary.rewardTier.label,
-            advanceQueue: roundPlayer.fromQueue,
+        let anyNewRecord = false;
+        for (const { summary, info } of resolvedPlayers) {
+          const beatLocalHigh = recordRound({
+            ...summary,
+            nickname: info.nickname,
           });
+          if (beatLocalHigh && summary.score > 0) {
+            anyNewRecord = true;
+          }
+
+          if (isConnectedRef.current) {
+            submitScoreRef.current({
+              playerId: info.id,
+              nickname: info.nickname,
+              score: summary.score,
+              bugsSliced: summary.bugsSliced,
+              maxCombo: summary.maxCombo,
+              tier: summary.rewardTier.label,
+              advanceQueue: info.fromQueue,
+            });
+          }
         }
+
+        setIsNewRecord(anyNewRecord);
+        setLastRoundPlayers(
+          resolvedPlayers.map(({ info }) => ({ nickname: info.nickname })),
+        );
       },
     });
 
     engine.applySettings(useGameStore.getState().settings);
+    engine.setPlayerMode(useGameStore.getState().playerMode);
     engineRef.current = engine;
 
     const resizeCanvas = () => {
@@ -349,31 +404,62 @@ export function GameScreen() {
         tier: entry.rewardTier.label,
       }));
 
-  const displayedPlayer =
-    (hud.phase === "PLAYING" || hud.phase === "COUNTDOWN") &&
-    activeRoundPlayerRef.current
-      ? activeRoundPlayerRef.current
-      : isConnected && currentPlayer
-        ? {
-            nickname: currentPlayer.nickname,
-          }
-        : {
-            nickname: localPlayerName.trim() || "Guest",
-          };
+  const queuedP1 = isConnected ? (queue[0] ?? null) : null;
+  const queuedP2 = isConnected ? (queue[1] ?? null) : null;
+
+  const isInRound = hud.phase === "PLAYING" || hud.phase === "COUNTDOWN";
+  const p1Name =
+    isInRound && activeRoundPlayersRef.current[0]
+      ? activeRoundPlayersRef.current[0].nickname
+      : queuedP1
+        ? queuedP1.nickname
+        : localP1Name.trim() || (playerMode === "2p" ? "Player 1" : "Guest");
+
+  const p2Name =
+    isInRound && activeRoundPlayersRef.current[1]
+      ? activeRoundPlayersRef.current[1].nickname
+      : queuedP2
+        ? queuedP2.nickname
+        : localP2Name.trim() || "Player 2";
 
   const timeLeftSec = Math.ceil(hud.timeLeftMs / 1000);
   const isUrgentTime = hud.phase === "PLAYING" && hud.timeLeftMs <= 5_000;
-  const isBoostActive = hud.phase === "PLAYING" && hud.boostTimeLeftMs > 0;
-  const boostPercent = isBoostActive
-    ? Math.min(100, (hud.boostTimeLeftMs / hud.boostDurationMs) * 100)
+  const p1Stats = hud.players[0];
+  const p2Stats = hud.players[1];
+  const combinedScore = p1Stats.score + p2Stats.score;
+  const combinedBugsSliced = p1Stats.bugsSliced + p2Stats.bugsSliced;
+
+  const isP1BoostActive =
+    hud.phase === "PLAYING" && p1Stats.boostTimeLeftMs > 0;
+  const isP2BoostActive =
+    hud.phase === "PLAYING" &&
+    playerMode === "2p" &&
+    p2Stats.boostTimeLeftMs > 0;
+
+  const p1BoostPct = isP1BoostActive
+    ? Math.min(100, (p1Stats.boostTimeLeftMs / hud.boostDurationMs) * 100)
     : 0;
+  const p2BoostPct = isP2BoostActive
+    ? Math.min(100, (p2Stats.boostTimeLeftMs / hud.boostDurationMs) * 100)
+    : 0;
+
   const resultPercent =
     hud.phase === "RESULT"
       ? Math.min(100, (hud.resultTimeLeftMs / hud.resultDurationMs) * 100)
       : 0;
 
+  const p1ResultName = lastRoundPlayers[0]?.nickname || p1Name;
+  const p2ResultName = lastRoundPlayers[1]?.nickname || p2Name;
+
+  const vsWinnerText =
+    p1Stats.score > p2Stats.score
+      ? `🏆 ${p1ResultName} WINS!`
+      : p2Stats.score > p1Stats.score
+        ? `🏆 ${p2ResultName} WINS!`
+        : "🤝 IT'S A TIE!";
+
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-slate-950">
+    <main className="relative h-screen w-screen overflow-hidden bg-slate-950 select-none">
       {/* Fullscreen mirrored webcam feed */}
       <video
         ref={videoRef}
@@ -416,8 +502,25 @@ export function GameScreen() {
           ) : (
             <MousePointer2 className="h-3.5 w-3.5 text-amber-400" />
           )}
-          <span>{inputMode === "webcam" ? "Webcam" : "Mouse Mode"}</span>
+          <span>{inputMode === "webcam" ? "Webcam" : "Mouse"}</span>
         </div>
+
+        <button
+          type="button"
+          onClick={togglePlayerMode}
+          className={`flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-bold shadow-lg backdrop-blur-md transition ${
+            playerMode === "2p"
+              ? "border-pink-400/70 bg-pink-500/20 text-pink-200 hover:bg-pink-500/30"
+              : "border-cyan-400/60 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25"
+          }`}
+        >
+          {playerMode === "2p" ? (
+            <Users className="h-3.5 w-3.5 text-pink-300" />
+          ) : (
+            <User className="h-3.5 w-3.5 text-cyan-300" />
+          )}
+          <span>{playerMode === "2p" ? "2P Versus" : "1P Solo"}</span>
+        </button>
 
         <button
           type="button"
@@ -460,7 +563,9 @@ export function GameScreen() {
 
         <div className="flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/80 px-3 py-2 text-xs font-medium text-slate-300 backdrop-blur-md">
           <Hand className="h-3.5 w-3.5 text-cyan-400" />
-          <span>{hands.length}/2</span>
+          <span>
+            {hands.length}/{playerMode === "2p" ? 4 : 2}
+          </span>
         </div>
 
         <div
@@ -479,12 +584,20 @@ export function GameScreen() {
         </div>
       </div>
 
-      {/* Top-right Player + Clickable Leaderboard / High Score pill */}
+      {/* Top-right Player(s) + Clickable Leaderboard / High Score pill */}
       <div className="pointer-events-auto absolute top-4 right-4 z-10 flex items-center gap-2">
-        <div className="flex items-center gap-2 rounded-full border border-cyan-400/35 bg-slate-900/85 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
-          <User className="h-3.5 w-3.5 text-cyan-400" />
-          <span className="font-extrabold">{displayedPlayer.nickname}</span>
-        </div>
+        {playerMode === "1p" ? (
+          <div className="flex items-center gap-2 rounded-full border border-cyan-400/35 bg-slate-900/85 px-4 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md">
+            <User className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="font-extrabold">{p1Name}</span>
+          </div>
+        ) : (
+          <div className="hidden items-center gap-2 rounded-full border border-slate-700/80 bg-slate-900/85 px-4 py-2 text-xs font-bold shadow-lg backdrop-blur-md md:flex">
+            <span className="text-cyan-300">P1: {p1Name}</span>
+            <span className="text-slate-500">vs</span>
+            <span className="text-pink-300">P2: {p2Name}</span>
+          </div>
+        )}
 
         <button
           type="button"
@@ -561,9 +674,9 @@ export function GameScreen() {
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Round / Spawn</span>
+              <span className="text-slate-400">Mode / Round</span>
               <span className="text-slate-200">
-                {settings.gameDurationSec}s •{" "}
+                {playerMode.toUpperCase()} • {settings.gameDurationSec}s •{" "}
                 {settings.spawnRateMultiplier.toFixed(1)}x
               </span>
             </div>
@@ -592,7 +705,7 @@ export function GameScreen() {
                     <div className="flex items-center justify-between text-[11px]">
                       <span
                         className={
-                          h.handId === 0 ? "text-cyan-300" : "text-pink-300"
+                          h.handId % 2 === 0 ? "text-cyan-300" : "text-pink-300"
                         }
                       >
                         Hand #{h.handId + 1}
@@ -628,25 +741,23 @@ export function GameScreen() {
         </aside>
       )}
 
-      {/* Top-center Current Player Banner during IDLE (with inline name input when no queue player) */}
-      {hud.phase === "IDLE" && (
+      {/* IDLE Player Banner(s) */}
+      {hud.phase === "IDLE" && playerMode === "1p" && (
         <div className="pointer-events-auto absolute top-16 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-cyan-400/35 bg-slate-900/85 px-6 py-3 text-center shadow-2xl backdrop-blur-md">
           <span className="text-[10px] font-extrabold tracking-widest text-cyan-400 uppercase">
-            {isConnected && currentPlayer
-              ? "Up Next at the Booth"
-              : "Player Name (Optional)"}
+            {queuedP1 ? "Up Next at the Booth" : "Player Name (Optional)"}
           </span>
-          {isConnected && currentPlayer ? (
+          {queuedP1 ? (
             <span className="text-2xl font-black text-white">
-              {displayedPlayer.nickname}
+              {queuedP1.nickname}
             </span>
           ) : (
             <input
               type="text"
               maxLength={28}
               autoComplete="off"
-              value={localPlayerName}
-              onChange={(e) => setLocalPlayerName(e.target.value)}
+              value={localP1Name}
+              onChange={(e) => setLocalP1Name(e.target.value)}
               placeholder="Enter name (Guest)"
               className="w-56 rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-1.5 text-center text-sm font-bold text-white placeholder-slate-500 transition outline-none select-text focus:border-cyan-400"
             />
@@ -654,8 +765,56 @@ export function GameScreen() {
         </div>
       )}
 
-      {/* Top-center Live Gameplay HUD (Score, Timer, 2x Coffee Boost bar) */}
-      {(hud.phase === "PLAYING" || hud.phase === "COUNTDOWN") && (
+      {hud.phase === "IDLE" && playerMode === "2p" && (
+        <>
+          {/* Player 1 (Left Half) */}
+          <div className="pointer-events-auto absolute top-18 left-1/4 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5 rounded-2xl border border-cyan-400/50 bg-slate-900/85 px-5 py-3 text-center shadow-2xl backdrop-blur-md">
+            <span className="text-[10px] font-extrabold tracking-widest text-cyan-400 uppercase">
+              Player 1 • Left Arena
+            </span>
+            {queuedP1 ? (
+              <span className="text-xl font-black text-white">
+                {queuedP1.nickname}
+              </span>
+            ) : (
+              <input
+                type="text"
+                maxLength={28}
+                autoComplete="off"
+                value={localP1Name}
+                onChange={(e) => setLocalP1Name(e.target.value)}
+                placeholder="Player 1"
+                className="w-44 rounded-xl border border-cyan-500/40 bg-slate-950/90 px-3 py-1.5 text-center text-sm font-bold text-white placeholder-slate-500 transition outline-none select-text focus:border-cyan-400"
+              />
+            )}
+          </div>
+
+          {/* Player 2 (Right Half) */}
+          <div className="pointer-events-auto absolute top-18 left-3/4 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5 rounded-2xl border border-pink-400/50 bg-slate-900/85 px-5 py-3 text-center shadow-2xl backdrop-blur-md">
+            <span className="text-[10px] font-extrabold tracking-widest text-pink-400 uppercase">
+              Player 2 • Right Arena
+            </span>
+            {queuedP2 ? (
+              <span className="text-xl font-black text-white">
+                {queuedP2.nickname}
+              </span>
+            ) : (
+              <input
+                type="text"
+                maxLength={28}
+                autoComplete="off"
+                value={localP2Name}
+                onChange={(e) => setLocalP2Name(e.target.value)}
+                placeholder="Player 2"
+                className="w-44 rounded-xl border border-pink-500/40 bg-slate-950/90 px-3 py-1.5 text-center text-sm font-bold text-white placeholder-slate-500 transition outline-none select-text focus:border-pink-400"
+              />
+            )}
+          </div>
+        </>
+      )}
+
+      {/* Top-center Live Gameplay HUD */}
+      {isInRound && playerMode === "1p" && (
         <div className="pointer-events-none absolute top-4 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-2">
           <div className="flex items-center gap-6 rounded-2xl border border-slate-700/80 bg-slate-900/85 px-6 py-2.5 shadow-2xl backdrop-blur-md">
             <div className="flex flex-col items-center">
@@ -663,7 +822,7 @@ export function GameScreen() {
                 Score
               </span>
               <span className="font-mono text-3xl leading-none font-black text-white">
-                {hud.score}
+                {p1Stats.score}
               </span>
             </div>
 
@@ -683,26 +842,116 @@ export function GameScreen() {
             </div>
           </div>
 
-          {/* Active 2x Coffee Boost HUD timer */}
-          {isBoostActive && (
+          {isP1BoostActive && (
             <div className="flex w-64 flex-col gap-1 rounded-xl border border-amber-400/60 bg-amber-950/85 px-3.5 py-2 shadow-lg backdrop-blur-md">
               <div className="flex items-center justify-between text-xs font-extrabold text-amber-300">
                 <span className="flex items-center gap-1.5">
                   <Coffee className="h-3.5 w-3.5" /> 2x COFFEE BOOST
                 </span>
                 <span className="font-mono">
-                  {(hud.boostTimeLeftMs / 1000).toFixed(1)}s
+                  {(p1Stats.boostTimeLeftMs / 1000).toFixed(1)}s
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-950">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200 transition-[width] duration-75"
-                  style={{ width: `${boostPercent}%` }}
+                  style={{ width: `${p1BoostPct}%` }}
                 />
               </div>
             </div>
           )}
         </div>
+      )}
+
+      {/* 2P Versus Live Scoreboard & Independent Boost Timers */}
+      {isInRound && playerMode === "2p" && (
+        <>
+          <div className="pointer-events-none absolute top-4 left-1/2 z-10 flex -translate-x-1/2 flex-col items-center gap-1.5">
+            <div className="flex items-center gap-5 rounded-2xl border border-slate-700/80 bg-slate-900/90 px-6 py-2.5 shadow-2xl backdrop-blur-md">
+              <div className="flex min-w-24 flex-col items-center">
+                <span className="max-w-28 truncate text-[10px] font-extrabold tracking-wider text-cyan-400 uppercase">
+                  {p1Name}
+                </span>
+                <span className="font-mono text-3xl leading-none font-black text-cyan-300">
+                  {p1Stats.score}
+                </span>
+              </div>
+
+              <div className="h-9 w-px bg-slate-700/80" />
+
+              <div className="flex flex-col items-center">
+                <span className="flex items-center gap-1 text-[10px] font-bold tracking-widest text-slate-400 uppercase">
+                  <Timer className="h-3 w-3" /> Time
+                </span>
+                <span
+                  className={`font-mono text-3xl leading-none font-black ${
+                    isUrgentTime ? "animate-pulse text-rose-400" : "text-white"
+                  }`}
+                >
+                  {timeLeftSec}s
+                </span>
+              </div>
+
+              <div className="h-9 w-px bg-slate-700/80" />
+
+              <div className="flex min-w-24 flex-col items-center">
+                <span className="max-w-28 truncate text-[10px] font-extrabold tracking-wider text-pink-400 uppercase">
+                  {p2Name}
+                </span>
+                <span className="font-mono text-3xl leading-none font-black text-pink-300">
+                  {p2Stats.score}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 rounded-full border border-amber-400/45 bg-slate-900/90 px-4 py-1 text-xs font-extrabold text-amber-300 shadow-lg backdrop-blur-md">
+              <span className="tracking-wider text-slate-300 uppercase">
+                Total Score
+              </span>
+              <span className="font-mono text-base font-black text-amber-300">
+                {combinedScore}
+              </span>
+            </div>
+          </div>
+
+          {isP1BoostActive && (
+            <div className="pointer-events-none absolute top-22 left-1/4 z-10 flex w-56 -translate-x-1/2 flex-col gap-1 rounded-xl border border-amber-400/60 bg-amber-950/85 px-3 py-1.5 shadow-lg backdrop-blur-md">
+              <div className="flex items-center justify-between text-[11px] font-extrabold text-amber-300">
+                <span className="flex items-center gap-1">
+                  <Coffee className="h-3 w-3" /> P1 2x BOOST
+                </span>
+                <span className="font-mono">
+                  {(p1Stats.boostTimeLeftMs / 1000).toFixed(1)}s
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-950">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200 transition-[width] duration-75"
+                  style={{ width: `${p1BoostPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {isP2BoostActive && (
+            <div className="pointer-events-none absolute top-22 left-3/4 z-10 flex w-56 -translate-x-1/2 flex-col gap-1 rounded-xl border border-amber-400/60 bg-amber-950/85 px-3 py-1.5 shadow-lg backdrop-blur-md">
+              <div className="flex items-center justify-between text-[11px] font-extrabold text-amber-300">
+                <span className="flex items-center gap-1">
+                  <Coffee className="h-3 w-3" /> P2 2x BOOST
+                </span>
+                <span className="font-mono">
+                  {(p2Stats.boostTimeLeftMs / 1000).toFixed(1)}s
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-amber-950">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-400 to-yellow-200 transition-[width] duration-75"
+                  style={{ width: `${p2BoostPct}%` }}
+                />
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Bottom Item Legend during IDLE (driven by src/config/items.ts) */}
@@ -730,8 +979,8 @@ export function GameScreen() {
         </div>
       )}
 
-      {/* RESULT Overlay Card with Reward Tier & 8-second Auto-Reset */}
-      {hud.phase === "RESULT" && hud.rewardTier && (
+      {/* RESULT Overlay Card — 1P Solo */}
+      {hud.phase === "RESULT" && playerMode === "1p" && p1Stats.rewardTier && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
           <div className="flex w-full max-w-md flex-col items-center gap-5 rounded-3xl border border-slate-700/80 bg-slate-900/95 p-7 text-center shadow-2xl">
             {isNewRecord && (
@@ -740,23 +989,23 @@ export function GameScreen() {
               </div>
             )}
 
-            <div className="text-5xl">{hud.rewardTier.emoji}</div>
+            <div className="text-5xl">{p1Stats.rewardTier.emoji}</div>
 
             <div>
               <p className="text-xs font-bold tracking-widest text-cyan-300 uppercase">
-                {lastRoundPlayer ? lastRoundPlayer.nickname : "Time's Up!"}
+                {p1ResultName}
               </p>
               <p className="mt-1 font-mono text-6xl font-black text-white">
-                {hud.score}
+                {p1Stats.score}
               </p>
             </div>
 
             <div
-              className={`rounded-full border px-5 py-1.5 text-sm font-extrabold tracking-wide ${hud.rewardTier.accentClass}`}
+              className={`rounded-full border px-5 py-1.5 text-sm font-extrabold tracking-wide ${p1Stats.rewardTier.accentClass}`}
             >
-              {hud.rewardTier.label}
-              {hud.rewardTier.minScore > 0
-                ? ` (${hud.rewardTier.minScore}+ pts)`
+              {p1Stats.rewardTier.label}
+              {p1Stats.rewardTier.minScore > 0
+                ? ` (${p1Stats.rewardTier.minScore}+ pts)`
                 : ""}
             </div>
 
@@ -766,7 +1015,7 @@ export function GameScreen() {
                   Bugs Sliced
                 </p>
                 <p className="font-mono text-xl font-bold text-emerald-300">
-                  {hud.bugsSliced}
+                  {p1Stats.bugsSliced}
                 </p>
               </div>
               <div>
@@ -774,7 +1023,7 @@ export function GameScreen() {
                   Max Combo
                 </p>
                 <p className="font-mono text-xl font-bold text-yellow-300">
-                  {hud.maxCombo > 0 ? `x${hud.maxCombo}` : "-"}
+                  {p1Stats.maxCombo > 0 ? `x${p1Stats.maxCombo}` : "-"}
                 </p>
               </div>
               <div>
@@ -787,7 +1036,6 @@ export function GameScreen() {
               </div>
             </div>
 
-            {/* 8-second auto-reset progress bar */}
             <div className="w-full space-y-1.5">
               <div className="flex items-center justify-between text-xs text-slate-400">
                 <span>Returning to Start...</span>
@@ -814,6 +1062,123 @@ export function GameScreen() {
           </div>
         </div>
       )}
+
+      {/* RESULT Overlay Card — 2P Versus */}
+      {hud.phase === "RESULT" &&
+        playerMode === "2p" &&
+        p1Stats.rewardTier &&
+        p2Stats.rewardTier && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+            <div className="flex w-full max-w-2xl flex-col items-center gap-5 rounded-3xl border border-slate-700/80 bg-slate-900/95 p-7 text-center shadow-2xl">
+              {isNewRecord && (
+                <div className="rounded-full bg-amber-400/20 px-3.5 py-1 text-xs font-extrabold tracking-wider text-amber-300 uppercase">
+                  ★ New Booth Record! ★
+                </div>
+              )}
+
+              <h2 className="text-3xl font-black tracking-tight text-white">
+                {vsWinnerText}
+              </h2>
+
+              {/* Combined Team Total Score */}
+              <div className="flex w-full items-center justify-between rounded-2xl border border-amber-400/45 bg-amber-500/10 px-6 py-3.5">
+                <div className="text-left">
+                  <p className="text-[11px] font-extrabold tracking-widest text-amber-300 uppercase">
+                    Combined Team Score
+                  </p>
+                  <p className="text-xs text-slate-300">
+                    Total Bugs Sliced: {combinedBugsSliced}
+                  </p>
+                </div>
+                <span className="font-mono text-4xl font-black text-amber-300">
+                  {combinedScore}
+                </span>
+              </div>
+
+              <div className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+                {/* P1 Result Card */}
+                <div
+                  className={`flex flex-col items-center gap-3 rounded-2xl border p-5 ${
+                    p1Stats.score >= p2Stats.score
+                      ? "border-cyan-400/70 bg-cyan-500/10"
+                      : "border-slate-800 bg-slate-950/60"
+                  }`}
+                >
+                  <span className="text-xs font-extrabold tracking-widest text-cyan-400 uppercase">
+                    P1 • {p1ResultName}
+                  </span>
+                  <span className="font-mono text-5xl font-black text-white">
+                    {p1Stats.score}
+                  </span>
+                  <span
+                    className={`rounded-full border px-3.5 py-1 text-xs font-bold ${p1Stats.rewardTier.accentClass}`}
+                  >
+                    {p1Stats.rewardTier.emoji} {p1Stats.rewardTier.label}
+                  </span>
+                  <div className="flex gap-4 text-xs text-slate-300">
+                    <span>Bugs: {p1Stats.bugsSliced}</span>
+                    <span>
+                      Combo:{" "}
+                      {p1Stats.maxCombo > 0 ? `x${p1Stats.maxCombo}` : "-"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* P2 Result Card */}
+                <div
+                  className={`flex flex-col items-center gap-3 rounded-2xl border p-5 ${
+                    p2Stats.score >= p1Stats.score
+                      ? "border-pink-400/70 bg-pink-500/10"
+                      : "border-slate-800 bg-slate-950/60"
+                  }`}
+                >
+                  <span className="text-xs font-extrabold tracking-widest text-pink-400 uppercase">
+                    P2 • {p2ResultName}
+                  </span>
+                  <span className="font-mono text-5xl font-black text-white">
+                    {p2Stats.score}
+                  </span>
+                  <span
+                    className={`rounded-full border px-3.5 py-1 text-xs font-bold ${p2Stats.rewardTier.accentClass}`}
+                  >
+                    {p2Stats.rewardTier.emoji} {p2Stats.rewardTier.label}
+                  </span>
+                  <div className="flex gap-4 text-xs text-slate-300">
+                    <span>Bugs: {p2Stats.bugsSliced}</span>
+                    <span>
+                      Combo:{" "}
+                      {p2Stats.maxCombo > 0 ? `x${p2Stats.maxCombo}` : "-"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="w-full space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>Returning to Start...</span>
+                  <span className="font-mono font-semibold text-slate-200">
+                    {Math.ceil(hud.resultTimeLeftMs / 1000)}s
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-pink-400 transition-[width] duration-75"
+                    style={{ width: `${resultPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => engineRef.current?.resetToIdle()}
+                className="flex cursor-pointer items-center gap-2 rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 transition hover:bg-cyan-400"
+              >
+                <RotateCcw className="h-4 w-4" />
+                Play Again Now
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* Leaderboard Modal Overlay (toggle with Trophy button or 'L' key) */}
       {showLeaderboard && (
@@ -862,7 +1227,7 @@ export function GameScreen() {
                   No scores yet
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Slice the center bug to play and claim #1!
+                  Slice the bug to play and claim #1!
                 </p>
               </div>
             ) : (

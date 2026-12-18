@@ -43,6 +43,7 @@ export interface UseHandTrackingResult {
 }
 
 const INDEX_FINGER_TIP_LANDMARK = 8;
+const MAX_TRACKED_HANDS = 4;
 const WASM_BASE_PATH = "/mediapipe/wasm";
 const MODEL_ASSET_PATH = "/mediapipe/hand_landmarker.task";
 
@@ -64,7 +65,7 @@ async function getOfflineHandLandmarker(): Promise<HandLandmarker> {
             delegate: "GPU",
           },
           runningMode: "VIDEO",
-          numHands: 2,
+          numHands: MAX_TRACKED_HANDS,
           minHandDetectionConfidence: 0.5,
           minHandPresenceConfidence: 0.5,
           minTrackingConfidence: 0.5,
@@ -77,7 +78,7 @@ async function getOfflineHandLandmarker(): Promise<HandLandmarker> {
             delegate: "CPU",
           },
           runningMode: "VIDEO",
-          numHands: 2,
+          numHands: MAX_TRACKED_HANDS,
           minHandDetectionConfidence: 0.5,
           minHandPresenceConfidence: 0.5,
           minTrackingConfidence: 0.5,
@@ -372,7 +373,11 @@ export function useHandTracking(
               const nextHands: TrackedFinger[] = [];
               const landmarksList = results.landmarks ?? [];
 
-              for (let i = 0; i < Math.min(landmarksList.length, 2); i++) {
+              for (
+                let i = 0;
+                i < Math.min(landmarksList.length, MAX_TRACKED_HANDS);
+                i++
+              ) {
                 const indexTip = landmarksList[i]?.[INDEX_FINGER_TIP_LANDMARK];
                 if (!indexTip) continue;
 

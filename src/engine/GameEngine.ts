@@ -12,6 +12,10 @@ import {
   type GameState,
   type ItemType,
   type Particle,
+  type PlayerHudStats,
+  type PlayerIndex,
+  type PlayerMode,
+  type RoundEndResult,
   type RoundSummary,
   type SlicedHalf,
 } from "./types";
@@ -22,9 +26,33 @@ const RESULT_DURATION_MS = 8_000;
 const COMBO_WINDOW_MS = 300;
 const MIN_COMBO_COUNT = 3;
 
+interface PlayerRuntimeState {
+  score: number;
+  bugsSliced: number;
+  maxCombo: number;
+  boostEndTime: number;
+  recentBugSlices: Array<{ time: number; x: number; y: number }>;
+  lastComboAwardedTime: number;
+  damageFlashAlpha: number;
+  isReady: boolean;
+}
+
+function createInitialPlayerState(): PlayerRuntimeState {
+  return {
+    score: 0,
+    bugsSliced: 0,
+    maxCombo: 0,
+    boostEndTime: 0,
+    recentBugSlices: [],
+    lastComboAwardedTime: 0,
+    damageFlashAlpha: 0,
+    isReady: false,
+  };
+}
+
 export interface GameEngineCallbacks {
   onHudUpdate?: (snapshot: GameHudSnapshot) => void;
-  onRoundEnd?: (summary: RoundSummary) => void;
+  onRoundEnd?: (result: RoundEndResult) => void;
 }
 
 export class GameEngine {
@@ -34,6 +62,7 @@ export class GameEngine {
   private readonly itemImages = new Map<ItemType, HTMLImageElement>();
 
   private phase: GameState = "IDLE";
+  private playerMode: PlayerMode = "1p";
   private width = 1280;
   private height = 720;
 
@@ -41,14 +70,14 @@ export class GameEngine {
   private roundDurationMs = DEFAULT_GAME_SETTINGS.gameDurationSec * 1000;
   private spawnRateMultiplier = DEFAULT_GAME_SETTINGS.spawnRateMultiplier;
 
-  private score = 0;
-  private bugsSliced = 0;
-  private maxCombo = 0;
+  private players: [PlayerRuntimeState, PlayerRuntimeState] = [
+    createInitialPlayerState(),
+    createInitialPlayerState(),
+  ];
 
   private countdownEndTime = 0;
   private lastCountdownBeat = 4;
   private roundEndTime = 0;
-  private boostEndTime = 0;
   private resultEndTime = 0;
 
   private nextSpawnTime = 0;
@@ -59,13 +88,8 @@ export class GameEngine {
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
 
-  // Combo window tracking
-  private recentBugSlices: Array<{ time: number; x: number; y: number }> = [];
-  private lastComboAwardedTime = 0;
-
-  // Screen shake & flash feedback
+  // Screen shake feedback
   private shakeIntensity = 0;
-  private damageFlashAlpha = 0;
 
   // Throttle HUD emissions to React
   private lastHudEmitTime = 0;
@@ -103,6 +127,12 @@ export class GameEngine {
     return this.phase;
   }
 
+  public setPlayerMode(mode: PlayerMode): void {
+    if (this.playerMode === mode) return;
+    this.playerMode = mode;
+    this.resetToIdle(performance.now());
+  }
+
   public applySettings(settings: GameSettings): void {
     this.bladeTrail.setVelocityThreshold(settings.sliceVelocityThreshold);
     this.roundDurationMs =
@@ -134,28 +164,19 @@ export class GameEngine {
 
   public resetToIdle(now = performance.now()): void {
     this.phase = "IDLE";
-    this.score = 0;
-    this.bugsSliced = 0;
-    this.maxCombo = 0;
-    this.boostEndTime = 0;
+    this.players = [createInitialPlayerState(), createInitialPlayerState()];
     this.items = [];
     this.halves = [];
     this.particles = [];
     this.floatingTexts = [];
-    this.recentBugSlices = [];
     this.shakeIntensity = 0;
-    this.damageFlashAlpha = 0;
     this.emitHud(now, true);
   }
 
   public startCountdown(now = performance.now()): void {
     this.phase = "COUNTDOWN";
-    this.score = 0;
-    this.bugsSliced = 0;
-    this.maxCombo = 0;
-    this.boostEndTime = 0;
+    this.players = [createInitialPlayerState(), createInitialPlayerState()];
     this.items = [];
-    this.recentBugSlices = [];
     this.countdownEndTime = now + COUNTDOWN_DURATION_MS;
     this.lastCountdownBeat = 4;
     this.emitHud(now, true);
@@ -180,33 +201,79 @@ export class GameEngine {
   private finishRound(now: number): void {
     this.phase = "RESULT";
     this.resultEndTime = now + RESULT_DURATION_MS;
-    this.boostEndTime = 0;
+    this.players[0].boostEndTime = 0;
+    this.players[1].boostEndTime = 0;
     this.sound.playRoundEnd();
 
-    const summary: RoundSummary = {
-      score: this.score,
-      bugsSliced: this.bugsSliced,
-      maxCombo: this.maxCombo,
-      rewardTier: getRewardTier(this.score),
-      timestamp: Date.now(),
+    const timestamp = Date.now();
+    const p1Summary: RoundSummary = {
+      score: this.players[0].score,
+      bugsSliced: this.players[0].bugsSliced,
+      maxCombo: this.players[0].maxCombo,
+      rewardTier: getRewardTier(this.players[0].score),
+      timestamp,
     };
-    this.callbacks.onRoundEnd?.(summary);
+
+    const playersResult: RoundSummary[] =
+      this.playerMode === "2p"
+        ? [
+            p1Summary,
+            {
+              score: this.players[1].score,
+              bugsSliced: this.players[1].bugsSliced,
+              maxCombo: this.players[1].maxCombo,
+              rewardTier: getRewardTier(this.players[1].score),
+              timestamp: timestamp + 1,
+            },
+          ]
+        : [p1Summary];
+
+    this.callbacks.onRoundEnd?.({
+      playerMode: this.playerMode,
+      players: playersResult,
+    });
     this.emitHud(now, true);
   }
 
-  private getStartTarget(): { x: number; y: number; radius: number } {
-    return {
-      x: this.width / 2,
-      y: this.height / 2,
-      radius: Math.min(
-        82,
-        Math.max(62, Math.min(this.width, this.height) * 0.11),
-      ),
-    };
+  private getStartTargets(): Array<{
+    playerIndex: PlayerIndex;
+    x: number;
+    y: number;
+    radius: number;
+  }> {
+    const baseRadius = Math.min(
+      82,
+      Math.max(56, Math.min(this.width, this.height) * 0.1),
+    );
+    if (this.playerMode === "1p") {
+      return [
+        {
+          playerIndex: 0,
+          x: this.width / 2,
+          y: this.height / 2,
+          radius: baseRadius,
+        },
+      ];
+    }
+
+    const dualRadius = Math.min(72, baseRadius);
+    return [
+      {
+        playerIndex: 0,
+        x: this.width * 0.25,
+        y: this.height * 0.54,
+        radius: dualRadius,
+      },
+      {
+        playerIndex: 1,
+        x: this.width * 0.75,
+        y: this.height * 0.54,
+        radius: dualRadius,
+      },
+    ];
   }
 
   private getGravity(): number {
-    // Scale gravity with viewport height so arcs always feel natural
     return Math.max(980, this.height * 1.85);
   }
 
@@ -216,27 +283,36 @@ export class GameEngine {
     hands: readonly TrackedFinger[],
   ): void {
     const dt = Math.min(dtSec, 0.05);
-    const activeSegments = this.bladeTrail.update(hands, now);
+    const activeSegments = this.bladeTrail.update(
+      hands,
+      now,
+      this.playerMode,
+      this.width,
+    );
 
     if (activeSegments.length > 0) {
       const maxVel = Math.max(...activeSegments.map((s) => s.velocity));
       this.sound.playWhoosh(Math.min(2, maxVel / 1200));
     }
 
-    // Decay screen shake and red damage flash
+    // Decay screen shake and per-player red damage flash
     if (this.shakeIntensity > 0.2) {
       this.shakeIntensity *= Math.pow(0.0015, dt);
     } else {
       this.shakeIntensity = 0;
     }
 
-    if (this.damageFlashAlpha > 0.005) {
-      this.damageFlashAlpha = Math.max(0, this.damageFlashAlpha - dt * 2.2);
-    } else {
-      this.damageFlashAlpha = 0;
+    for (const player of this.players) {
+      if (player.damageFlashAlpha > 0.005) {
+        player.damageFlashAlpha = Math.max(
+          0,
+          player.damageFlashAlpha - dt * 2.2,
+        );
+      } else {
+        player.damageFlashAlpha = 0;
+      }
     }
 
-    // Phase-specific logic
     if (this.phase === "IDLE") {
       this.updateIdle(activeSegments, now);
     } else if (this.phase === "COUNTDOWN") {
@@ -249,7 +325,6 @@ export class GameEngine {
       }
     }
 
-    // Always simulate lingering sliced halves, particles & floating text
     this.updateEffects(dt);
     this.emitHud(now, false);
   }
@@ -260,44 +335,72 @@ export class GameEngine {
   ): void {
     if (activeSegments.length === 0) return;
 
-    const target = this.getStartTarget();
-    for (const seg of activeSegments) {
-      if (
-        lineCircleIntersects(
-          seg.x1,
-          seg.y1,
-          seg.x2,
-          seg.y2,
-          target.x,
-          target.y,
-          target.radius,
-        )
-      ) {
-        this.sound.playBugPop(true);
-        this.spawnBurst(
-          target.x,
-          target.y,
-          ["#22d3ee", "#34d399", "#fde047", "#ffffff"],
-          28,
-        );
-        this.spawnSlicedHalves(
-          {
-            id: 0,
-            type: "NORMAL_BUG",
-            x: target.x,
-            y: target.y,
-            vx: 0,
-            vy: -120,
-            radius: 52,
-            rotation: 0,
-            vr: 0,
-            sliced: true,
-            spawnTime: now,
-          },
-          seg,
-        );
-        this.startCountdown(now);
-        return;
+    const targets = this.getStartTargets();
+    for (const target of targets) {
+      const playerState = this.players[target.playerIndex];
+      if (playerState.isReady) continue;
+
+      for (const seg of activeSegments) {
+        if (
+          lineCircleIntersects(
+            seg.x1,
+            seg.y1,
+            seg.x2,
+            seg.y2,
+            target.x,
+            target.y,
+            target.radius,
+          )
+        ) {
+          this.sound.playBugPop(true);
+          this.spawnBurst(
+            target.x,
+            target.y,
+            target.playerIndex === 0
+              ? ["#22d3ee", "#34d399", "#fde047", "#ffffff"]
+              : ["#f472b6", "#fb7185", "#fde047", "#ffffff"],
+            24,
+          );
+          this.spawnSlicedHalves(
+            {
+              id: 0,
+              type: "NORMAL_BUG",
+              owner: target.playerIndex,
+              x: target.x,
+              y: target.y,
+              vx: 0,
+              vy: -120,
+              radius: 48,
+              rotation: 0,
+              vr: 0,
+              sliced: true,
+              spawnTime: now,
+            },
+            seg,
+          );
+
+          if (this.playerMode === "1p") {
+            this.startCountdown(now);
+            return;
+          }
+
+          playerState.isReady = true;
+          this.spawnFloatingText(
+            target.x,
+            target.y - 20,
+            `P${target.playerIndex + 1} READY!`,
+            undefined,
+            target.playerIndex === 0 ? "#22d3ee" : "#f472b6",
+            1.2,
+          );
+          this.emitHud(now, true);
+
+          if (this.players[0].isReady && this.players[1].isReady) {
+            this.startCountdown(now);
+            return;
+          }
+          break;
+        }
       }
     }
   }
@@ -326,14 +429,13 @@ export class GameEngine {
       return;
     }
 
-    // Spawn waves from bottom edge
     if (now >= this.nextSpawnTime) {
       this.spawnWave(now);
     }
 
     const gravity = this.getGravity();
+    const halfWidth = this.width / 2;
 
-    // Update flying items & test line-circle collisions
     for (const item of this.items) {
       if (item.sliced) continue;
 
@@ -342,7 +444,28 @@ export class GameEngine {
       item.vy += gravity * dt;
       item.rotation += item.vr * dt;
 
+      // In 2P mode, keep items cleanly inside their player's half-screen arena
+      if (this.playerMode === "2p") {
+        const minX =
+          item.owner === 0 ? item.radius + 8 : halfWidth + item.radius + 8;
+        const maxX =
+          item.owner === 0
+            ? halfWidth - item.radius - 8
+            : this.width - item.radius - 8;
+        if (item.x < minX) {
+          item.x = minX;
+          item.vx = Math.abs(item.vx) * 0.65;
+        } else if (item.x > maxX) {
+          item.x = maxX;
+          item.vx = -Math.abs(item.vx) * 0.65;
+        }
+      }
+
       for (const seg of activeSegments) {
+        if (this.playerMode === "2p" && seg.playerIndex !== item.owner) {
+          continue;
+        }
+
         if (
           lineCircleIntersects(
             seg.x1,
@@ -360,45 +483,49 @@ export class GameEngine {
       }
     }
 
-    // Remove sliced or fallen items
     this.items = this.items.filter(
       (item) => !item.sliced && item.y < this.height + item.radius + 140,
     );
   }
 
+  private rollItemType(): ItemType {
+    const roll = Math.random();
+    if (roll < 0.58) return "NORMAL_BUG";
+    if (roll < 0.78) return "URGENT_BUG";
+    if (roll < 0.88) return "COFFEE_BOOST";
+    return "ANNUAL_LEAVE";
+  }
+
   private spawnWave(now: number): void {
     const elapsedRatio =
       1 - Math.max(0, this.roundEndTime - now) / this.roundDurationMs;
-    const waveSize =
-      Math.random() < 0.25 + elapsedRatio * 0.35
-        ? 3
-        : Math.random() < 0.65
-          ? 2
-          : 1;
 
-    for (let i = 0; i < waveSize; i++) {
-      this.spawnSingleItem(now);
+    if (this.playerMode === "1p") {
+      const waveSize =
+        Math.random() < 0.25 + elapsedRatio * 0.35
+          ? 3
+          : Math.random() < 0.65
+            ? 2
+            : 1;
+
+      for (let i = 0; i < waveSize; i++) {
+        this.spawnSingleItem1P(now);
+      }
+    } else {
+      // Fair mirrored 2P wave: both players receive identical items simultaneously
+      const perSideCount = Math.random() < 0.35 + elapsedRatio * 0.3 ? 2 : 1;
+      for (let i = 0; i < perSideCount; i++) {
+        this.spawnMirroredPair2P(now);
+      }
     }
 
-    // Spawn interval tightens gently over the round and scales with spawnRateMultiplier
     const baseDelay = (1120 - elapsedRatio * 420) / this.spawnRateMultiplier;
     const jitter = ((Math.random() - 0.5) * 260) / this.spawnRateMultiplier;
     this.nextSpawnTime = now + Math.max(280, baseDelay + jitter);
   }
 
-  private spawnSingleItem(now: number): void {
-    const roll = Math.random();
-    let type: ItemType;
-    if (roll < 0.58) {
-      type = "NORMAL_BUG";
-    } else if (roll < 0.78) {
-      type = "URGENT_BUG";
-    } else if (roll < 0.88) {
-      type = "COFFEE_BOOST";
-    } else {
-      type = "ANNUAL_LEAVE";
-    }
-
+  private spawnSingleItem1P(now: number): void {
+    const type = this.rollItemType();
     const config = ITEM_CONFIG[type];
     const margin = Math.max(80, this.width * 0.12);
     const x = margin + Math.random() * (this.width - margin * 2);
@@ -407,15 +534,12 @@ export class GameEngine {
     const gravity = this.getGravity();
     const isUrgent = type === "URGENT_BUG";
 
-    // Aim apex between 62% and 88% up from the bottom of the viewport
     const minApex = this.height * (isUrgent ? 0.72 : 0.6);
     const maxApex = this.height * (isUrgent ? 0.9 : 0.84);
     const apexHeight = minApex + Math.random() * (maxApex - minApex);
     const speedMultiplier = isUrgent ? 1.12 : 1.0;
 
     const vy = -Math.sqrt(2 * gravity * apexHeight) * speedMultiplier;
-
-    // Bias horizontal velocity slightly toward screen center so arcs stay on-screen
     const centerBias = (this.width / 2 - x) * (0.45 + Math.random() * 0.45);
     const randomDrift = (Math.random() - 0.5) * (isUrgent ? 260 : 180);
     const vx = centerBias + randomDrift;
@@ -423,6 +547,7 @@ export class GameEngine {
     this.items.push({
       id: this.nextEntityId++,
       type,
+      owner: 0,
       x,
       y,
       vx,
@@ -435,14 +560,76 @@ export class GameEngine {
     });
   }
 
+  private spawnMirroredPair2P(now: number): void {
+    const type = this.rollItemType();
+    const config = ITEM_CONFIG[type];
+    const halfWidth = this.width / 2;
+    const margin = Math.max(config.radius + 20, halfWidth * 0.14);
+    const usableHalf = Math.max(40, halfWidth - margin * 2);
+
+    const xP1 = margin + Math.random() * usableHalf;
+    const xP2 = this.width - xP1;
+    const y = this.height + config.radius + 12;
+
+    const gravity = this.getGravity();
+    const isUrgent = type === "URGENT_BUG";
+
+    const minApex = this.height * (isUrgent ? 0.7 : 0.58);
+    const maxApex = this.height * (isUrgent ? 0.86 : 0.8);
+    const apexHeight = minApex + Math.random() * (maxApex - minApex);
+    const speedMultiplier = isUrgent ? 1.1 : 1.0;
+
+    const vy = -Math.sqrt(2 * gravity * apexHeight) * speedMultiplier;
+    const p1Center = halfWidth / 2;
+    const vxP1 =
+      (p1Center - xP1) * (0.45 + Math.random() * 0.35) +
+      (Math.random() - 0.5) * (isUrgent ? 140 : 100);
+    const rotation = (Math.random() - 0.5) * 0.4;
+    const vr = (Math.random() - 0.5) * (isUrgent ? 5.0 : 3.0);
+
+    // P1 (Left half)
+    this.items.push({
+      id: this.nextEntityId++,
+      type,
+      owner: 0,
+      x: xP1,
+      y,
+      vx: vxP1,
+      vy,
+      radius: config.radius,
+      rotation,
+      vr,
+      sliced: false,
+      spawnTime: now,
+    });
+
+    // P2 (Right half, mirrored for 100% fair competition)
+    this.items.push({
+      id: this.nextEntityId++,
+      type,
+      owner: 1,
+      x: xP2,
+      y,
+      vx: -vxP1,
+      vy,
+      radius: config.radius,
+      rotation: -rotation,
+      vr: -vr,
+      sliced: false,
+      spawnTime: now,
+    });
+  }
+
   private handleItemSliced(
     item: FlyingItem,
     seg: BladeSegment,
     now: number,
   ): void {
     item.sliced = true;
+    const playerIndex: PlayerIndex = this.playerMode === "2p" ? item.owner : 0;
+    const player = this.players[playerIndex];
     const config = ITEM_CONFIG[item.type];
-    const isBoostActive = now < this.boostEndTime;
+    const isBoostActive = now < player.boostEndTime;
     const multiplier = isBoostActive ? 2 : 1;
 
     this.spawnBurst(item.x, item.y, config.particleColors, 18);
@@ -450,8 +637,8 @@ export class GameEngine {
 
     if (item.type === "NORMAL_BUG" || item.type === "URGENT_BUG") {
       const gained = config.points * multiplier;
-      this.score += gained;
-      this.bugsSliced += 1;
+      player.score += gained;
+      player.bugsSliced += 1;
       this.sound.playBugPop(item.type === "URGENT_BUG");
 
       this.spawnFloatingText(
@@ -463,9 +650,9 @@ export class GameEngine {
         item.type === "URGENT_BUG" ? 1.2 : 1.0,
       );
 
-      this.trackCombo(item.x, item.y, now, multiplier);
+      this.trackCombo(playerIndex, item.x, item.y, now, multiplier);
     } else if (item.type === "COFFEE_BOOST") {
-      this.boostEndTime = now + BOOST_DURATION_MS;
+      player.boostEndTime = now + BOOST_DURATION_MS;
       this.sound.playCoffeePowerUp();
       this.spawnFloatingText(
         item.x,
@@ -473,12 +660,12 @@ export class GameEngine {
         "2x COFFEE BOOST!",
         "5 SECONDS",
         "#fbbf24",
-        1.3,
+        1.25,
       );
     } else if (item.type === "ANNUAL_LEAVE") {
-      this.score = Math.max(0, this.score + config.points);
-      this.shakeIntensity = 22;
-      this.damageFlashAlpha = 0.42;
+      player.score = Math.max(0, player.score + config.points);
+      this.shakeIntensity = 18;
+      player.damageFlashAlpha = 0.42;
       this.sound.playPenaltyBuzz();
       this.spawnFloatingText(
         item.x,
@@ -486,7 +673,7 @@ export class GameEngine {
         `${config.points} PTS`,
         "NO ANNUAL LEAVE!",
         "#fb7185",
-        1.3,
+        1.25,
       );
     }
 
@@ -494,40 +681,50 @@ export class GameEngine {
   }
 
   private trackCombo(
+    playerIndex: PlayerIndex,
     x: number,
     y: number,
     now: number,
     multiplier: number,
   ): void {
-    this.recentBugSlices.push({ time: now, x, y });
-    this.recentBugSlices = this.recentBugSlices.filter(
+    const player = this.players[playerIndex];
+    player.recentBugSlices.push({ time: now, x, y });
+    player.recentBugSlices = player.recentBugSlices.filter(
       (entry) => now - entry.time <= COMBO_WINDOW_MS,
     );
 
-    const count = this.recentBugSlices.length;
-    if (count >= MIN_COMBO_COUNT && now - this.lastComboAwardedTime >= 160) {
-      this.lastComboAwardedTime = now;
-      if (count > this.maxCombo) {
-        this.maxCombo = count;
+    const count = player.recentBugSlices.length;
+    if (count >= MIN_COMBO_COUNT && now - player.lastComboAwardedTime >= 160) {
+      player.lastComboAwardedTime = now;
+      if (count > player.maxCombo) {
+        player.maxCombo = count;
       }
 
       const bonus = count * 10 * multiplier;
-      this.score += bonus;
+      player.score += bonus;
       this.sound.playComboChime(count);
 
-      // Spawn combo text near average position of combo slices
       const avgX =
-        this.recentBugSlices.reduce((acc, s) => acc + s.x, 0) / count;
+        player.recentBugSlices.reduce((acc, s) => acc + s.x, 0) / count;
       const avgY =
-        this.recentBugSlices.reduce((acc, s) => acc + s.y, 0) / count;
+        player.recentBugSlices.reduce((acc, s) => acc + s.y, 0) / count;
+
+      const minX =
+        this.playerMode === "2p" && playerIndex === 1
+          ? this.width / 2 + 100
+          : 120;
+      const maxX =
+        this.playerMode === "2p" && playerIndex === 0
+          ? this.width / 2 - 100
+          : this.width - 120;
 
       this.spawnFloatingText(
-        Math.min(this.width - 140, Math.max(140, avgX)),
+        Math.min(maxX, Math.max(minX, avgX)),
         Math.max(110, avgY - 48),
         `COMBO x${count}!`,
         `+${bonus} BONUS`,
         "#fde047",
-        1.45,
+        1.4,
       );
     }
   }
@@ -641,14 +838,28 @@ export class GameEngine {
       ctx.translate(dx, dy);
     }
 
-    // Coffee 2x Boost golden border glow
-    if (this.phase === "PLAYING" && now < this.boostEndTime) {
-      this.renderBoostAura(ctx, now);
+    // 2P split-screen center divider
+    if (this.playerMode === "2p") {
+      this.renderSplitDivider(ctx, now);
     }
 
-    // Idle "SLICE TO START" target
+    // Coffee 2x Boost golden border glow (full screen in 1P, per half in 2P)
+    if (this.phase === "PLAYING") {
+      if (this.playerMode === "1p" && now < this.players[0].boostEndTime) {
+        this.renderBoostAura(ctx, now, 0, this.width);
+      } else if (this.playerMode === "2p") {
+        if (now < this.players[0].boostEndTime) {
+          this.renderBoostAura(ctx, now, 0, this.width / 2);
+        }
+        if (now < this.players[1].boostEndTime) {
+          this.renderBoostAura(ctx, now, this.width / 2, this.width / 2);
+        }
+      }
+    }
+
+    // Idle "SLICE TO START" target(s)
     if (this.phase === "IDLE") {
-      this.renderIdleTarget(ctx, now);
+      this.renderIdleTargets(ctx, now);
     }
 
     // Countdown 3-2-1 center display
@@ -685,104 +896,194 @@ export class GameEngine {
     }
 
     // Blade trails & fingertip cursors on top
-    this.bladeTrail.render(ctx, now);
+    this.bladeTrail.render(ctx, now, this.playerMode, this.width);
 
-    // Annual Leave penalty red vignette flash
-    if (this.damageFlashAlpha > 0.005) {
-      ctx.save();
-      ctx.fillStyle = `rgba(244, 63, 94, ${this.damageFlashAlpha})`;
-      ctx.fillRect(-30, -30, this.width + 60, this.height + 60);
-      ctx.restore();
+    // Annual Leave penalty red vignette flash (full screen in 1P, per half in 2P)
+    if (this.playerMode === "1p") {
+      if (this.players[0].damageFlashAlpha > 0.005) {
+        ctx.save();
+        ctx.fillStyle = `rgba(244, 63, 94, ${this.players[0].damageFlashAlpha})`;
+        ctx.fillRect(-30, -30, this.width + 60, this.height + 60);
+        ctx.restore();
+      }
+    } else {
+      if (this.players[0].damageFlashAlpha > 0.005) {
+        ctx.save();
+        ctx.fillStyle = `rgba(244, 63, 94, ${this.players[0].damageFlashAlpha})`;
+        ctx.fillRect(-30, -30, this.width / 2 + 30, this.height + 60);
+        ctx.restore();
+      }
+      if (this.players[1].damageFlashAlpha > 0.005) {
+        ctx.save();
+        ctx.fillStyle = `rgba(244, 63, 94, ${this.players[1].damageFlashAlpha})`;
+        ctx.fillRect(
+          this.width / 2,
+          -30,
+          this.width / 2 + 30,
+          this.height + 60,
+        );
+        ctx.restore();
+      }
     }
 
     ctx.restore();
   }
 
-  private renderBoostAura(ctx: CanvasRenderingContext2D, now: number): void {
+  private renderSplitDivider(ctx: CanvasRenderingContext2D, now: number): void {
+    const midX = this.width / 2;
+    const pulse = 0.55 + Math.sin(now * 0.004) * 0.15;
+
+    ctx.save();
+    const grad = ctx.createLinearGradient(midX, 0, midX, this.height);
+    grad.addColorStop(0, "rgba(34, 211, 238, 0.1)");
+    grad.addColorStop(0.5, `rgba(226, 232, 240, ${pulse})`);
+    grad.addColorStop(1, "rgba(244, 114, 182, 0.1)");
+
+    ctx.beginPath();
+    ctx.setLineDash([14, 12]);
+    ctx.moveTo(midX, 0);
+    ctx.lineTo(midX, this.height);
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = "rgba(148, 163, 184, 0.5)";
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  private renderBoostAura(
+    ctx: CanvasRenderingContext2D,
+    now: number,
+    x: number,
+    regionWidth: number,
+  ): void {
     const pulse = 0.22 + Math.sin(now * 0.012) * 0.08;
+    const cx = x + regionWidth / 2;
+    const cy = this.height / 2;
     const grad = ctx.createRadialGradient(
-      this.width / 2,
-      this.height / 2,
-      Math.min(this.width, this.height) * 0.32,
-      this.width / 2,
-      this.height / 2,
-      Math.max(this.width, this.height) * 0.72,
+      cx,
+      cy,
+      Math.min(regionWidth, this.height) * 0.3,
+      cx,
+      cy,
+      Math.max(regionWidth, this.height) * 0.72,
     );
     grad.addColorStop(0, "rgba(251, 191, 36, 0)");
     grad.addColorStop(1, `rgba(251, 191, 36, ${pulse})`);
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.width, this.height);
+    ctx.fillRect(x, 0, regionWidth, this.height);
   }
 
-  private renderIdleTarget(ctx: CanvasRenderingContext2D, now: number): void {
-    const target = this.getStartTarget();
-    const bob = Math.sin(now * 0.0035) * 10;
-    const cy = target.y + bob;
-    const pulse = 1 + Math.sin(now * 0.006) * 0.06;
-
-    ctx.save();
-    ctx.translate(target.x, cy);
-
-    // Outer pulsing halo
-    const halo = ctx.createRadialGradient(
-      0,
-      0,
-      target.radius * 0.3,
-      0,
-      0,
-      target.radius * 1.55 * pulse,
-    );
-    halo.addColorStop(0, "rgba(34, 211, 238, 0.38)");
-    halo.addColorStop(0.6, "rgba(52, 211, 153, 0.14)");
-    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(0, 0, target.radius * 1.55 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rotating dashed arcade ring
-    ctx.save();
-    ctx.rotate(now * 0.0012);
-    ctx.beginPath();
-    ctx.setLineDash([16, 10]);
-    ctx.arc(0, 0, target.radius * 1.15, 0, Math.PI * 2);
-    ctx.strokeStyle = "#22d3ee";
-    ctx.lineWidth = 4;
-    ctx.shadowColor = "#22d3ee";
-    ctx.shadowBlur = 18;
-    ctx.stroke();
-    ctx.restore();
-
-    // Dark badge core (synced with ITEM_CONFIG.NORMAL_BUG)
+  private renderIdleTargets(ctx: CanvasRenderingContext2D, now: number): void {
+    const targets = this.getStartTargets();
     const startCfg = ITEM_CONFIG.NORMAL_BUG;
-    ctx.beginPath();
-    ctx.arc(0, 0, target.radius, 0, Math.PI * 2);
-    ctx.fillStyle = startCfg.bgColor;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = startCfg.ringColor;
-    ctx.stroke();
 
-    // Center bug icon (synced with ITEM_CONFIG.NORMAL_BUG)
-    this.drawItemIcon(ctx, "NORMAL_BUG", target.radius * 0.82);
+    for (const target of targets) {
+      const playerState = this.players[target.playerIndex];
+      const isP2 = target.playerIndex === 1;
+      const accent = playerState.isReady
+        ? "#34d399"
+        : isP2
+          ? "#f472b6"
+          : "#22d3ee";
 
-    // "SLICE TO START" banner below target
-    ctx.font = "800 28px system-ui, -apple-system, sans-serif";
-    ctx.fillStyle = "#ffffff";
-    ctx.shadowColor = "#22d3ee";
-    ctx.shadowBlur = 16;
-    ctx.fillText("SLICE TO START", 0, target.radius + 46);
+      const bob = Math.sin(now * 0.0035 + target.playerIndex * 1.4) * 10;
+      const cy = target.y + bob;
+      const pulse = 1 + Math.sin(now * 0.006) * 0.06;
 
-    ctx.font = "600 14px system-ui, -apple-system, sans-serif";
-    ctx.fillStyle = "#cbd5e1";
-    ctx.shadowBlur = 0;
-    ctx.fillText(
-      "Swipe fast across the bug with your finger or mouse",
-      0,
-      target.radius + 74,
-    );
+      ctx.save();
+      ctx.translate(target.x, cy);
 
-    ctx.restore();
+      // Outer pulsing halo
+      const halo = ctx.createRadialGradient(
+        0,
+        0,
+        target.radius * 0.3,
+        0,
+        0,
+        target.radius * 1.55 * pulse,
+      );
+      halo.addColorStop(
+        0,
+        playerState.isReady
+          ? "rgba(52, 211, 153, 0.45)"
+          : isP2
+            ? "rgba(244, 114, 182, 0.38)"
+            : "rgba(34, 211, 238, 0.38)",
+      );
+      halo.addColorStop(0.6, "rgba(52, 211, 153, 0.12)");
+      halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, target.radius * 1.55 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating dashed arcade ring
+      ctx.save();
+      ctx.rotate(now * (isP2 ? -0.0012 : 0.0012));
+      ctx.beginPath();
+      ctx.setLineDash([16, 10]);
+      ctx.arc(0, 0, target.radius * 1.15, 0, Math.PI * 2);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 4;
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 18;
+      ctx.stroke();
+      ctx.restore();
+
+      // Dark badge core
+      ctx.beginPath();
+      ctx.arc(0, 0, target.radius, 0, Math.PI * 2);
+      ctx.fillStyle = startCfg.bgColor;
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = playerState.isReady ? "#34d399" : accent;
+      ctx.stroke();
+
+      if (playerState.isReady) {
+        ctx.font = `900 ${Math.round(target.radius * 0.85)}px system-ui, -apple-system, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#34d399";
+        ctx.shadowColor = "#34d399";
+        ctx.shadowBlur = 16;
+        ctx.fillText("✓", 0, 2);
+      } else {
+        this.drawItemIcon(ctx, "NORMAL_BUG", target.radius * 0.82);
+      }
+
+      // Banner below target
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `800 ${this.playerMode === "2p" ? 24 : 28}px system-ui, -apple-system, sans-serif`;
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 16;
+
+      const heading =
+        this.playerMode === "1p"
+          ? "SLICE TO START"
+          : playerState.isReady
+            ? `P${target.playerIndex + 1} READY!`
+            : `P${target.playerIndex + 1} SLICE TO START`;
+      ctx.fillText(heading, 0, target.radius + 44);
+
+      ctx.font = "600 13px system-ui, -apple-system, sans-serif";
+      ctx.fillStyle = "#cbd5e1";
+      ctx.shadowBlur = 0;
+      const subtitle =
+        this.playerMode === "1p"
+          ? "Swipe fast across the bug with your finger or mouse"
+          : playerState.isReady
+            ? "Waiting for other player..."
+            : isP2
+              ? "Right Side Arena (Pink Blade)"
+              : "Left Side Arena (Cyan Blade)";
+      ctx.fillText(subtitle, 0, target.radius + 70);
+
+      ctx.restore();
+    }
   }
 
   private renderCountdown(ctx: CanvasRenderingContext2D, now: number): void {
@@ -806,7 +1107,11 @@ export class GameEngine {
     ctx.font = "700 22px system-ui, -apple-system, sans-serif";
     ctx.fillStyle = "#e2e8f0";
     ctx.shadowBlur = 8;
-    ctx.fillText("GET READY!", 0, 92);
+    ctx.fillText(
+      this.playerMode === "2p" ? "2P VERSUS — GET READY!" : "GET READY!",
+      0,
+      92,
+    );
 
     ctx.restore();
   }
@@ -900,7 +1205,6 @@ export class GameEngine {
     ctx.translate(half.x, half.y);
     ctx.rotate(half.rotation);
 
-    // Clip to left or right half of the badge
     ctx.beginPath();
     if (half.side === -1) {
       ctx.rect(
@@ -963,6 +1267,23 @@ export class GameEngine {
     ctx.restore();
   }
 
+  private buildPlayerHudStats(
+    playerIndex: PlayerIndex,
+    now: number,
+  ): PlayerHudStats {
+    const p = this.players[playerIndex];
+    return {
+      playerIndex,
+      score: p.score,
+      bugsSliced: p.bugsSliced,
+      maxCombo: p.maxCombo,
+      boostTimeLeftMs:
+        this.phase === "PLAYING" ? Math.max(0, p.boostEndTime - now) : 0,
+      isReady: p.isReady,
+      rewardTier: this.phase === "RESULT" ? getRewardTier(p.score) : null,
+    };
+  }
+
   private emitHud(now: number, force: boolean): void {
     if (!this.callbacks.onHudUpdate) return;
     if (!force && now - this.lastHudEmitTime < 80) return;
@@ -974,9 +1295,6 @@ export class GameEngine {
           ? this.roundDurationMs
           : 0;
 
-    const boostTimeLeftMs =
-      this.phase === "PLAYING" ? Math.max(0, this.boostEndTime - now) : 0;
-
     const resultTimeLeftMs =
       this.phase === "RESULT" ? Math.max(0, this.resultEndTime - now) : 0;
 
@@ -985,21 +1303,26 @@ export class GameEngine {
         ? Math.max(1, Math.ceil((this.countdownEndTime - now) / 1000))
         : 0;
 
+    const p0 = this.buildPlayerHudStats(0, now);
+    const p1 = this.buildPlayerHudStats(1, now);
+
     const snapshot: GameHudSnapshot = {
       phase: this.phase,
-      score: this.score,
+      playerMode: this.playerMode,
+      score: p0.score,
       timeLeftMs,
       countdownValue,
-      boostTimeLeftMs,
+      boostTimeLeftMs: p0.boostTimeLeftMs,
       boostDurationMs: BOOST_DURATION_MS,
       resultTimeLeftMs,
       resultDurationMs: RESULT_DURATION_MS,
-      bugsSliced: this.bugsSliced,
-      maxCombo: this.maxCombo,
-      rewardTier: this.phase === "RESULT" ? getRewardTier(this.score) : null,
+      bugsSliced: p0.bugsSliced,
+      maxCombo: p0.maxCombo,
+      rewardTier: p0.rewardTier,
+      players: [p0, p1],
     };
 
-    const key = `${snapshot.phase}|${snapshot.score}|${Math.ceil(snapshot.timeLeftMs / 100)}|${snapshot.countdownValue}|${Math.ceil(snapshot.boostTimeLeftMs / 100)}|${Math.ceil(snapshot.resultTimeLeftMs / 100)}`;
+    const key = `${snapshot.phase}|${snapshot.playerMode}|${p0.score}|${p1.score}|${p0.isReady}|${p1.isReady}|${Math.ceil(snapshot.timeLeftMs / 100)}|${snapshot.countdownValue}|${Math.ceil(p0.boostTimeLeftMs / 100)}|${Math.ceil(p1.boostTimeLeftMs / 100)}|${Math.ceil(snapshot.resultTimeLeftMs / 100)}`;
     if (!force && key === this.lastHudKey) return;
 
     this.lastHudKey = key;

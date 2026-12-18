@@ -1,5 +1,9 @@
 export type GameState = "IDLE" | "COUNTDOWN" | "PLAYING" | "RESULT";
 
+export type PlayerMode = "1p" | "2p";
+
+export type PlayerIndex = 0 | 1;
+
 export type ItemType =
   "NORMAL_BUG" | "URGENT_BUG" | "COFFEE_BOOST" | "ANNUAL_LEAVE";
 
@@ -25,11 +29,15 @@ export interface BladeSegment {
   y2: number;
   velocity: number;
   handId: number;
+  /** Assigned player side (0 = P1 / left, 1 = P2 / right) */
+  playerIndex: PlayerIndex;
 }
 
 export interface FlyingItem {
   id: number;
   type: ItemType;
+  /** In 2P mode, 0 = left arena (P1), 1 = right arena (P2) */
+  owner: PlayerIndex;
   x: number;
   y: number;
   vx: number;
@@ -79,6 +87,16 @@ export interface FloatingText {
   maxLife: number;
 }
 
+export interface PlayerHudStats {
+  playerIndex: PlayerIndex;
+  score: number;
+  bugsSliced: number;
+  maxCombo: number;
+  boostTimeLeftMs: number;
+  isReady: boolean;
+  rewardTier: RewardTier | null;
+}
+
 export interface RoundSummary {
   nickname?: string;
   score: number;
@@ -88,8 +106,14 @@ export interface RoundSummary {
   timestamp: number;
 }
 
+export interface RoundEndResult {
+  playerMode: PlayerMode;
+  players: RoundSummary[];
+}
+
 export interface GameHudSnapshot {
   phase: GameState;
+  playerMode: PlayerMode;
   score: number;
   timeLeftMs: number;
   countdownValue: number;
@@ -100,6 +124,7 @@ export interface GameHudSnapshot {
   bugsSliced: number;
   maxCombo: number;
   rewardTier: RewardTier | null;
+  players: [PlayerHudStats, PlayerHudStats];
 }
 
 export const REWARD_TIERS: readonly RewardTier[] = [
